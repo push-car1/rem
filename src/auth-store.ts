@@ -226,11 +226,10 @@ export function authStore() {
       status: Exclude<Account["status"], "UNVERIFIED">,
       tokens?: Credentials,
     ) {
-      if (
-        previous.client !== client ||
-        (previous.subject !== null && previous.subject !== subject)
-      )
-        throw new AuthFailure("IDENTITY_VALIDATION_FAILED");
+      if (previous.client !== client)
+        throw new AuthFailure("ACCOUNT_CLIENT_MISMATCH");
+      if (previous.subject !== null && previous.subject !== subject)
+        throw new AuthFailure("ACCOUNT_SUBJECT_MISMATCH");
       if (tokens && !subject) throw new Error("Unverified identity");
       const values = [
         randomUUID(),

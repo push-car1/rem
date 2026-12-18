@@ -133,16 +133,114 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function claims(part: string, profile: Profile) {
-  const text = new TextDecoder("utf8", { fatal: true }).decode(decode(part));
-  const values = object(JSON.parse(text));
-  if (profile !== openAIProfile && JSON.stringify(values) !== text)
-    throw new Error("Ambiguous fixture token");
-  return values;
+function claims(
+  part: string,
+  profile: Profile,
+  failure: "ID_TOKEN_HEADER_INVALID" | "ID_TOKEN_CLAIMS_INVALID",
+) {
+  try {
+    const text = new TextDecoder("utf8", { fatal: true }).decode(decode(part));
+    const values = object(JSON.parse(text));
+    if (profile !== openAIProfile && JSON.stringify(values) !== text)
+      throw new Error("Ambiguous fixture token");
+    return values;
+  } catch {
+    throw new AuthFailure(failure);
+  }
+}
+
+// OIDC NumericDates are seconds, including fractional seconds. Only issuance
+// gets the five-second clock tolerance from OpenAI's verification examples.
+const issuedAtSkewSeconds = 5;
+function numericDate(value: unknown): value is number {
+  return (
+    typeof value === "number" && value >= 0 && value <= Number.MAX_SAFE_INTEGER
+  );
+}
+function checkTimes(c: Record<string, unknown>) {
+  const now = Date.now() / 1000;
+  if (!numericDate(c.exp)) throw new AuthFailure("ID_TOKEN_EXPIRY_INVALID");
+  if (c.exp <= now) throw new AuthFailure("ID_TOKEN_EXPIRED");
+  if (!numericDate(c.iat) || c.iat >= c.exp)
+    throw new AuthFailure("ID_TOKEN_IAT_INVALID");
+  if (c.iat > now + issuedAtSkewSeconds)
+    throw new AuthFailure("ID_TOKEN_IAT_FUTURE");
+  if (c.nbf !== undefined) {
+    if (!numericDate(c.nbf)) throw new AuthFailure("ID_TOKEN_NBF_INVALID");
+    if (c.nbf > now) throw new AuthFailure("ID_TOKEN_NOT_YET_VALID");
+  }
+}
+
+function checkAudience(c: Record<string, unknown>, client: string) {
+  // The issued client is our sole trusted audience, in either OIDC encoding.
+  const audience = Array.isArray(c.aud) ? c.aud : [c.aud];
+  if (audience.length !== 1 || audience[0] !== client)
+    throw new AuthFailure("ID_TOKEN_AUDIENCE_MISMATCH");
+  if (c.azp !== undefined && c.azp !== client)
+    throw new AuthFailure("ID_TOKEN_AZP_MISMATCH");
 }
 
 export type SigningKey = (kid: string) => Promise<KeyObject>;
 // Never resolve a URL, key or algorithm supplied by the token itself.
+async function verificationKey(
+  h: Record<string, unknown>,
+  resolveKey: SigningKey,
+) {
+  if (h.alg !== "RS256") throw new AuthFailure("ID_TOKEN_ALGORITHM_INVALID");
+  if (typeof h.kid !== "string" || !h.kid.trim())
+    throw new AuthFailure("ID_TOKEN_KID_INVALID");
+  if (
+    h.crit !== undefined ||
+    h.b64 !== undefined ||
+    h.jku !== undefined ||
+    h.jwk !== undefined ||
+    h.x5u !== undefined
+  )
+    throw new AuthFailure("ID_TOKEN_HEADER_INVALID");
+  let key: KeyObject;
+  try {
+    key = await resolveKey(h.kid);
+  } catch (error) {
+    if (error instanceof AuthFailure) throw error;
+    throw new AuthFailure("SIGNING_KEYS_UNAVAILABLE");
+  }
+  if (
+    key.type !== "public" ||
+    key.asymmetricKeyType !== "rsa" ||
+    (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048
+  )
+    throw new AuthFailure("SIGNING_KEY_INVALID");
+  return key;
+}
+
+async function signedClaims(
+  jwt: string,
+  resolveKey: SigningKey,
+  profile: Profile,
+) {
+  const parts = jwt.split(".");
+  if (parts.length !== 3 || parts.some((part) => !part))
+    throw new AuthFailure("ID_TOKEN_MALFORMED");
+  const [header, payload, signature] = parts as [string, string, string];
+  const key = await verificationKey(
+    claims(header, profile, "ID_TOKEN_HEADER_INVALID"),
+    resolveKey,
+  );
+  let valid: boolean;
+  try {
+    valid = verify(
+      "RSA-SHA256",
+      Buffer.from(`${header}.${payload}`),
+      key,
+      decode(signature),
+    );
+  } catch {
+    throw new AuthFailure("ID_TOKEN_SIGNATURE_INVALID");
+  }
+  if (!valid) throw new AuthFailure("ID_TOKEN_SIGNATURE_INVALID");
+  return claims(payload, profile, "ID_TOKEN_CLAIMS_INVALID");
+}
+
 async function identity(
   jwt: string,
   resolveKey: SigningKey,
@@ -151,57 +249,25 @@ async function identity(
   refreshing: boolean,
   profile: Profile,
 ) {
-  const parts = jwt.split(".");
-  if (parts.length !== 3) throw new Error("Invalid ID token");
-  const [header, payload, signature] = parts as [string, string, string];
-  const h = claims(header, profile);
+  const c = await signedClaims(jwt, resolveKey, profile);
+  if (c.iss !== issuer) throw new AuthFailure("ID_TOKEN_ISSUER_MISMATCH");
+  checkAudience(c, client);
+  if (!refreshing && c.nonce === undefined)
+    throw new AuthFailure("ID_TOKEN_NONCE_MISSING");
+  if (c.nonce !== undefined && c.nonce !== nonce)
+    throw new AuthFailure("ID_TOKEN_NONCE_MISMATCH");
+  checkTimes(c);
+  // A subject is an OIDC identifier, not an OAuth bearer token. Never trim
+  // or normalize the value used for account binding.
   if (
-    h.alg !== "RS256" ||
-    typeof h.kid !== "string" ||
-    !h.kid ||
-    h.crit !== undefined ||
-    h.b64 !== undefined ||
-    h.jku !== undefined ||
-    h.jwk !== undefined ||
-    h.x5u !== undefined
+    typeof c.sub !== "string" ||
+    !c.sub.trim() ||
+    !/^[\x20-\x7e]{1,255}$/.test(c.sub) ||
+    (profile !== openAIProfile && !profile.opaque(c.sub))
   )
-    throw new Error("Invalid signing header");
-  let key: KeyObject;
-  try {
-    key = await resolveKey(h.kid);
-  } catch {
-    throw new AuthFailure("SIGNING_KEYS_UNAVAILABLE");
-  }
-  if (
-    key.type !== "public" ||
-    key.asymmetricKeyType !== "rsa" ||
-    (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048 ||
-    !verify(
-      "RSA-SHA256",
-      Buffer.from(`${header}.${payload}`),
-      key,
-      decode(signature),
-    )
-  )
-    throw new Error("Invalid signature");
-  const c = claims(payload, profile);
-  const now = Math.floor(Date.now() / 1000);
-  if (
-    c.iss !== issuer ||
-    c.aud !== client ||
-    (c.azp !== undefined && c.azp !== client) ||
-    !profile.opaque(c.sub) ||
-    ((!refreshing || c.nonce !== undefined) && c.nonce !== nonce) ||
-    typeof c.exp !== "number" ||
-    !Number.isSafeInteger(c.exp) ||
-    c.exp <= now ||
-    typeof c.iat !== "number" ||
-    !Number.isSafeInteger(c.iat) ||
-    c.iat > now ||
-    (c.nbf !== undefined &&
-      (!Number.isSafeInteger(c.nbf) || Number(c.nbf) > now))
-  )
-    throw new Error("Invalid identity claims");
+    throw new AuthFailure("ID_TOKEN_SUBJECT_INVALID");
+  if (c.sid !== undefined && (typeof c.sid !== "string" || !c.sid.trim()))
+    throw new AuthFailure("ID_TOKEN_SESSION_INVALID");
   return c.sub;
 }
 
@@ -293,7 +359,7 @@ export async function exchange(
     const idToken =
       result.id_token === undefined ? previous?.idToken : result.id_token;
     if (typeof idToken !== "string" || idToken.length > 16384)
-      throw new AuthFailure("TOKEN_RESPONSE_INVALID");
+      throw new AuthFailure("ID_TOKEN_MALFORMED");
     // Refresh may omit a new ID token. Never treat an old hint as fresh proof.
     const subject =
       previous && result.id_token === undefined
@@ -307,7 +373,7 @@ export async function exchange(
             profile,
           );
     if (previous && previous.subject !== subject)
-      throw new Error("Identity changed");
+      throw new AuthFailure("ACCOUNT_SUBJECT_MISMATCH");
     const granted = typeof scope === "string" ? scope.split(" ") : [];
     if (
       granted.length !== scopes.length ||
@@ -328,6 +394,6 @@ export async function exchange(
     if (profile !== openAIProfile)
       throw new Error("Invalid mock token response");
     if (error instanceof AuthFailure) throw error;
-    throw new AuthFailure("IDENTITY_VALIDATION_FAILED");
+    throw new AuthFailure("TOKEN_RESPONSE_INVALID");
   }
 }

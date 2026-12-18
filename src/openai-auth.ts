@@ -77,22 +77,42 @@ export function tokenEndpoint(form: URLSearchParams) {
 
 export async function signingKey(kid: string) {
   const { keys } = await document(jwks);
-  if (!Array.isArray(keys)) throw new Error("Missing key set");
+  if (!Array.isArray(keys)) throw new AuthFailure("SIGNING_KEYS_UNAVAILABLE");
   const matches = keys.filter((k) => k?.kid === kid);
+  if (!matches.length) throw new AuthFailure("SIGNING_KEY_NOT_FOUND");
+  if (matches.length !== 1) throw new AuthFailure("SIGNING_KEY_AMBIGUOUS");
   const key = matches[0];
   if (
-    matches.length !== 1 ||
     key.kty !== "RSA" ||
     (key.use !== undefined && key.use !== "sig") ||
     (key.alg !== undefined && key.alg !== "RS256") ||
     typeof key.n !== "string" ||
     typeof key.e !== "string"
   )
-    throw new Error("Invalid signing key");
-  return createPublicKey({
-    format: "jwk",
-    key: { kty: "RSA", n: key.n, e: key.e },
-  });
+    throw new AuthFailure("SIGNING_KEY_INVALID");
+  try {
+    const publicKey = createPublicKey({
+      format: "jwk",
+      key: { kty: "RSA", n: key.n, e: key.e },
+    });
+    // The native decoder may silently ignore non-base64url characters.
+    const canonical = publicKey.export({ format: "jwk" });
+    const details = publicKey.asymmetricKeyDetails;
+    const exponent = details?.publicExponent;
+    if (
+      canonical.n === key.n &&
+      canonical.e === key.e &&
+      (details?.modulusLength ?? 0) >= 2048 &&
+      exponent !== undefined &&
+      exponent >= 3n &&
+      exponent <= 2147483647n &&
+      exponent % 2n === 1n
+    )
+      return publicKey;
+  } catch {
+    // Do not propagate key import or export details.
+  }
+  throw new AuthFailure("SIGNING_KEY_INVALID");
 }
 
 export async function revoke(client: string, refresh: string) {

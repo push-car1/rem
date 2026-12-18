@@ -66,23 +66,30 @@ let callbackStatus: number;
 let form: URLSearchParams;
 let revokePath: string;
 
-function signed() {
-  const now = Math.floor(Date.now() / 1000);
-  const encode = (obj: unknown) =>
-    Buffer.from(JSON.stringify(obj, null, 1)).toString("base64url");
-  const content = [
-    encode({ alg: "RS256", kid: jwk.kid }),
-    encode({
-      iss: issuer,
-      sub: "fixture-subject",
-      aud: id,
-      iat: now,
-      exp: now + 3600,
-      nonce: params.get("nonce"),
-      ...fields,
-    }),
-  ].join(".");
+function signParts(header: string, payload: string) {
+  const content = [header, payload]
+    .map((part) => Buffer.from(part).toString("base64url"))
+    .join(".");
   return `${content}.${sign("RSA-SHA256", Buffer.from(content), privateKey).toString("base64url")}`;
+}
+function signed(header = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  return signParts(
+    JSON.stringify({ alg: "RS256", kid: jwk.kid, ...header }),
+    JSON.stringify(
+      {
+        iss: issuer,
+        sub: "fixture-subject",
+        aud: id,
+        iat: now,
+        exp: now + 3600,
+        nonce: params.get("nonce"),
+        ...fields,
+      },
+      null,
+      1,
+    ),
+  );
 }
 
 function local(url: string, headers = {}) {
@@ -329,7 +336,7 @@ test("returning user is bound to the verified subject; hints never enter launche
   const host = params.get("ext_agent_host_id");
   fields = { sub: "different" };
   await expect(authorize("login", 1)).rejects.toThrow(
-    "IDENTITY_VALIDATION_FAILED",
+    "ACCOUNT_SUBJECT_MISMATCH",
   );
   await listener;
   expect(params.get("ext_agent_host_id")).toBe(host);
@@ -359,11 +366,81 @@ test("denial stops before token exchange; identity without consent permits expli
   expect(params.get("prompt")).toBe("consent");
 });
 
-test.each([{ aud: "other" }, { iss: "other" }, { nonce: "bad" }, { exp: 0 }])(
-  "invalid signed identity %# retains only an unverified client",
-  async (change) => {
+const instant = 1800000000;
+test.each([
+  [{ iss: issuer + "/" }, "ID_TOKEN_ISSUER_MISMATCH"],
+  [{ iss: undefined }, "ID_TOKEN_ISSUER_MISMATCH"],
+  [{ aud: "other" }, "ID_TOKEN_AUDIENCE_MISMATCH"],
+  [{ aud: "dynamic_agent_client" }, "ID_TOKEN_AUDIENCE_MISMATCH"],
+  [{ aud: "https://api.openai.com/v1" }, "ID_TOKEN_AUDIENCE_MISMATCH"],
+  [{ aud: [] }, "ID_TOKEN_AUDIENCE_MISMATCH"],
+  [{ aud: ["other"] }, "ID_TOKEN_AUDIENCE_MISMATCH"],
+  [{ aud: [id, "other"], azp: id }, "ID_TOKEN_AUDIENCE_MISMATCH"],
+  [{ aud: [id, id] }, "ID_TOKEN_AUDIENCE_MISMATCH"],
+  [{ aud: [id], azp: "other" }, "ID_TOKEN_AZP_MISMATCH"],
+  [{ nonce: undefined }, "ID_TOKEN_NONCE_MISSING"],
+  [{ nonce: "bad" }, "ID_TOKEN_NONCE_MISMATCH"],
+  [{ nonce: null }, "ID_TOKEN_NONCE_MISMATCH"],
+  [{ exp: undefined }, "ID_TOKEN_EXPIRY_INVALID"],
+  [{ exp: String(instant + 60) }, "ID_TOKEN_EXPIRY_INVALID"],
+  [{ exp: instant }, "ID_TOKEN_EXPIRED"],
+  [{ exp: instant - 0.01 }, "ID_TOKEN_EXPIRED"],
+  [{ iat: undefined }, "ID_TOKEN_IAT_INVALID"],
+  [{ iat: instant + 1, exp: instant + 1 }, "ID_TOKEN_IAT_INVALID"],
+  [{ iat: instant + 5.01 }, "ID_TOKEN_IAT_FUTURE"],
+  [{ nbf: "invalid" }, "ID_TOKEN_NBF_INVALID"],
+  [{ nbf: instant + 0.01 }, "ID_TOKEN_NOT_YET_VALID"],
+  [{ sub: undefined }, "ID_TOKEN_SUBJECT_INVALID"],
+  [{ sub: "  " }, "ID_TOKEN_SUBJECT_INVALID"],
+  [{ sub: "a".repeat(256) }, "ID_TOKEN_SUBJECT_INVALID"],
+  [{ sid: " " }, "ID_TOKEN_SESSION_INVALID"],
+] as const)(
+  "invalid signed identity %# reports only the failed check after verification",
+  async (change, code) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: instant * 1000 });
     fields = change;
-    await expect(register()).rejects.toThrow("IDENTITY_VALIDATION_FAILED");
+    await expect(register()).rejects.toMatchObject({ code, message: code });
+    await listener;
+    await expectIncomplete();
+  },
+);
+
+test("a singleton OIDC audience, opaque subject and bounded issuance skew are compatible", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: instant * 1000 });
+  fields = {
+    aud: [id],
+    azp: id,
+    sub: "case Sensitive",
+    iat: instant + 5,
+    nbf: instant,
+    exp: instant + 60.25,
+  };
+  expect(await register()).toEqual(expected);
+  fields = { sub: "case Sensitive", iat: instant - 0.25 };
+  expect(await authorize("login", 1)).toEqual(expected);
+  await listener;
+});
+
+test.each([
+  [() => signed({ alg: "none" }), "ID_TOKEN_ALGORITHM_INVALID"],
+  [() => signed({ kid: "" }), "ID_TOKEN_KID_INVALID"],
+  [() => signed({ jwk }), "ID_TOKEN_HEADER_INVALID"],
+  [() => signed({ kid: "unknown" }), "SIGNING_KEY_NOT_FOUND"],
+  [() => signParts("not-json", "private"), "ID_TOKEN_HEADER_INVALID"],
+  [
+    () => signParts(JSON.stringify({ alg: "RS256", kid: jwk.kid }), "not-json"),
+    "ID_TOKEN_CLAIMS_INVALID",
+  ],
+  [() => signed().replace(/\.[^.]+$/, ".AAAA"), "ID_TOKEN_SIGNATURE_INVALID"],
+  [() => signed().replace(/\.[^.]+$/, ".%%%"), "ID_TOKEN_SIGNATURE_INVALID"],
+] as const)(
+  "JWT validation stops at the first failed step %#",
+  async (makeToken, code) => {
+    fields = { iss: "untrusted-issuer" };
+    fake.https.mockImplementationOnce((opts, receive) =>
+      reply(200, JSON.stringify({ id_token: makeToken() }))(opts, receive),
+    );
+    await expect(register()).rejects.toMatchObject({ code, message: code });
     await listener;
     await expectIncomplete();
   },
@@ -387,7 +464,7 @@ test("an invalid first code saves only the client for a separately requested fre
   expect(params.has("id_token_hint")).toBe(false);
   fields = { sub: "changed" };
   await expect(authorize("login", 1)).rejects.toThrow(
-    "IDENTITY_VALIDATION_FAILED",
+    "ACCOUNT_SUBJECT_MISMATCH",
   );
   await listener;
 });
@@ -441,7 +518,7 @@ test("a duplicate issued client fails before callback acknowledgement and cannot
 test.each([
   [503, '{"error":"private-provider-detail"}', "TOKEN_EXCHANGE_FAILED"],
   [200, "malformed-private-provider-detail", "TOKEN_RESPONSE_INVALID"],
-  [200, '{"id_token":"private-provider-detail"}', "IDENTITY_VALIDATION_FAILED"],
+  [200, '{"id_token":"private-provider-detail"}', "ID_TOKEN_MALFORMED"],
 ] as const)(
   "CLI only reports the failed stage after HTTP %i (case %#)",
   async (http, body, stage) => {
@@ -464,6 +541,32 @@ test.each([
     await expectIncomplete();
   },
 );
+
+test("CLI failure on a saved unverified client discloses no identity or nonce and retains the installation", async () => {
+  fields = { aud: "wrong-audience" };
+  await expect(register()).rejects.toThrow("ID_TOKEN_AUDIENCE_MISMATCH");
+  await listener;
+  const first = params;
+  fields = { sub: "private-subject", nonce: first.get("nonce") };
+  fake.question.mockResolvedValueOnce("yes");
+  const result = await cli(["login", "1"]);
+  await listener;
+  expect(result.code).toBe(1);
+  expect(result.output).toBe(
+    JSON.stringify([
+      [],
+      [
+        [
+          "REM authorization stopped: ID_TOKEN_NONCE_MISMATCH. Check local status. No inference. Do not retry uncertain requests.",
+        ],
+      ],
+    ]),
+  );
+  expect(params.get("client_id")).toBe(id);
+  expect(params.get("ext_agent_host_id")).toBe(first.get("ext_agent_host_id"));
+  expect(params.get("nonce")).not.toBe(first.get("nonce"));
+  await expectIncomplete();
+});
 
 test("signing-key failure never activates tokens; fresh login reuses only the client and host", async () => {
   const endpoint = fake.https.getMockImplementation()!;
@@ -525,6 +628,22 @@ test("refresh is exclusive, rotates durably and clears unusable tokens", async (
   expect(await authorize("renew", 1)).toMatchObject({ status: "REAUTHORIZE" });
   expect(form.get("refresh_token")).toBe("fixture-refresh-2");
   await expect(authorize("renew", 1)).rejects.toThrow("SIGN_IN_REQUIRED");
+});
+
+test("renewal permits an omitted nonce but never a changed verified subject", async () => {
+  await register();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.advanceTimersByTime(3600001);
+  fields = { nonce: undefined };
+  expect(await authorize("renew", 1)).toEqual(expected);
+  vi.advanceTimersByTime(3600001);
+  fields = { nonce: undefined, sub: "changed" };
+  await expect(authorize("renew", 1)).rejects.toThrow(
+    "ACCOUNT_SUBJECT_MISMATCH",
+  );
+  expect(await authorize("status")).toMatchObject({
+    accounts: [{ status: "UNCERTAIN" }],
+  });
 });
 
 test("ambiguous rotation is never retried and is not reported as signed out", async () => {
@@ -625,14 +744,17 @@ test("reject redirects, oversized bodies, ambiguous or unsuitable signing keys w
   await expect(tokenEndpoint(new URLSearchParams())).rejects.toThrow();
   fake.https.mockImplementationOnce(reply(200, "x".repeat(131073)));
   await expect(tokenEndpoint(new URLSearchParams())).rejects.toThrow("large");
-  for (const keys of [
-    [],
-    [jwk, jwk],
-    [{ ...jwk, use: "enc" }],
-    [{ ...jwk, alg: "HS256" }],
-  ]) {
+  for (const [keys, code] of [
+    [[], "SIGNING_KEY_NOT_FOUND"],
+    [[jwk, jwk], "SIGNING_KEY_AMBIGUOUS"],
+    [[{ ...jwk, use: "enc" }], "SIGNING_KEY_INVALID"],
+    [[{ ...jwk, alg: "HS256" }], "SIGNING_KEY_INVALID"],
+    [[{ ...jwk, e: "AQ" }], "SIGNING_KEY_INVALID"],
+    [[{ ...jwk, n: jwk.n + "!" }], "SIGNING_KEY_INVALID"],
+    [[{ ...jwk, n: "AQAB" }], "SIGNING_KEY_INVALID"],
+  ] as const) {
     fake.https.mockImplementationOnce(reply(200, JSON.stringify({ keys })));
-    await expect(signingKey(jwk.kid)).rejects.toThrow("key");
+    await expect(signingKey(jwk.kid)).rejects.toThrow(code);
   }
   fake.https.mockImplementationOnce(
     reply(
@@ -641,7 +763,7 @@ test("reject redirects, oversized bodies, ambiguous or unsuitable signing keys w
     ),
   );
   await expect(revoke(id, "not-a-token")).rejects.toThrow("discovery");
-  expect(fake.https).toHaveBeenCalledTimes(7);
+  expect(fake.https).toHaveBeenCalledTimes(10);
 });
 
 test("keyring failure stops before registration; linked and nonprivate state cannot be opened", async () => {
