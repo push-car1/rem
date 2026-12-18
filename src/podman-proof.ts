@@ -12,6 +12,7 @@ import {
   proofInputs,
 } from "./proof-evidence.ts";
 import {
+  compareProofNames,
   prepareProofRoot,
   productionManifest,
   productionPreflight,
@@ -55,7 +56,7 @@ async function interruptChild() {
   )
     throw new Error("Supervisor handoff required");
   if (
-    readdirSync(".rem").sort().join() !==
+    readdirSync(".rem").sort(compareProofNames).join() !==
     "baseline.json,markdownlint.git,snapshot.json"
   )
     throw new Error("Expected fresh proof state");

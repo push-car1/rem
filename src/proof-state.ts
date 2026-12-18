@@ -19,6 +19,12 @@ const owned = (path: string, limit: number) =>
     (s) => s.uid === process.getuid?.() && !(s.mode & 0o022) && s.size <= limit,
   );
 
+// Proof filenames are identifiers: preserve UTF-16 code-unit order across locales.
+export function compareProofNames(left: string, right: string) {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
 // No SQLite connection to the production database in the controller. Even a
 // normal read-only WAL connection can create sidecars. Only inspect a quiet,
 // immutable database, with extensions, user startup files and bytecode off.
@@ -28,7 +34,9 @@ export function productionManifest(root: string) {
   const names = readdirSync(root);
   if (names.some((n) => n.startsWith("controller.sqlite-")))
     throw new Error("Production database is not quiescent");
-  const receipts = names.filter((n) => n.startsWith("dream-")).sort();
+  const receipts = names
+    .filter((n) => n.startsWith("dream-"))
+    .sort(compareProofNames);
   if (!receipts.length) throw new Error("Missing production receipts");
   return ["controller.sqlite", ...receipts].map((name) => ({
     name,

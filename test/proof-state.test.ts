@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { openState } from "../src/state.ts";
 import { Ledger } from "../src/limits.ts";
 import {
+  compareProofNames,
   prepareProofRoot,
   productionManifest,
   productionPreflight,
@@ -45,7 +46,7 @@ test("production check is immutable; only independent offline objects and archiv
   const state = join(work, ".rem");
   expect(statSync(work).mode & 0o777).toBe(0o700);
   expect(statSync(state).mode & 0o777).toBe(0o700);
-  expect(readdirSync(state).sort()).toEqual([
+  expect(readdirSync(state).sort(compareProofNames)).toEqual([
     "baseline.json",
     "markdownlint.git",
     "snapshot.json",
@@ -62,6 +63,20 @@ test("production check is immutable; only independent offline objects and archiv
   expect(productionManifest(root)).toEqual(original);
   writeFileSync(join(root, "dream-fixture.json"), "{} ");
   expect(productionManifest(root)).not.toEqual(original);
+});
+
+test("proof manifests keep the database first and receipt names in code-unit order", () => {
+  for (const name of ["dream-a.md", "dream-Z.md", "dream-10.md", "dream-2.md"])
+    writeFileSync(join(root, name), name);
+  expect(productionManifest(root).map(({ name }) => name)).toEqual([
+    "controller.sqlite",
+    "dream-10.md",
+    "dream-2.md",
+    "dream-Z.md",
+    "dream-a.md",
+    "dream-fixture.json",
+  ]);
+  expect(compareProofNames("dream-a.md", "dream-a.md")).toBe(0);
 });
 
 test.each(["symlink", "hardlink", "alternate"])(
