@@ -17,6 +17,23 @@ node src/recovery.ts
 
 The recovery command deliberately kills **its own child process** after a committed SQLite effect. It resumes a deterministic Omega graph in a fresh process. Look for a single `receive`, a reconciled `verify`, one effect and three checkpoints across two run IDs. Private state lives in `.rem/` (owner only); `coverage/lcov.info` is generated locally. Do not publish the state, raw logs, dependency cache or worker image. A running or uncertain reservation requires reconciliation; do not delete the database to clear a limit.
 
+## Optional REM authorization (no inference)
+
+**Only after separate approval**, from a trusted checkout on a private, non-root Linux desktop with Node 22.18–22.x, `/usr/bin/xdg-open`, a trusted system browser and `/usr/bin/secret-tool` connected to a persistent unlocked Secret Service keyring:
+
+```sh
+node src/auth.ts register
+```
+
+Type `yes` only for a **new** registration. Continue with ChatGPT in the browser, verify the REM app name, personal account and workspace, and review identity, offline access and plan usage consent. The callback is on `127.0.0.1` for up to five minutes. Never paste a code, callback, authorization URL or token into a terminal, issue or transcript. The command doesn't read Tirion accounts, call a model, buy credits or authorize spending. Keep credit usage and reload disabled. Review REM's app limit in [ChatGPT Usage](https://chatgpt.com/settings/usage) before considering a separate inference proof. `AUTHORIZED` means validated identity and granted scopes only, not confirmation of spending controls or current server-side eligibility.
+
+- `node src/auth.ts status` reports local account numbers and grant states without network requests. Keep track of which number corresponds to each registration.
+- `node src/auth.ts login 1` signs in again to saved account 1, reusing its client and installation ID. `PLAN_DISABLED` requires separate consent; there is no API-key fallback.
+- `node src/auth.ts renew 1` explicitly renews an expired session once. `UNCERTAIN` means do not replay the refresh; check the account and use a fresh interactive sign-in. `REAUTHORIZE` means the initial code or refresh credentials were rejected. Use `login` with the saved account number for a fresh browser sign-in, not another registration.
+- `node src/auth.ts disconnect 1` attempts remote revocation, clears local credentials and retains the mapping. If remote revocation is unconfirmed, disconnect REM in ChatGPT Settings. A local sign-out doesn't delete the registered client.
+
+Use a trusted user session without debugging, preload flags or concurrent authorization operations. REM stores account metadata and encrypted tokens in the OS user's private `~/.rem-chatgpt/`, separate from experiments, with the encryption key in Secret Service. Never copy this directory into the repository, worker images or backups shared with others. Protect the desktop account: an untrusted process with the same unlocked keyring is outside this protection boundary. There is no plaintext fallback. REM's authorization client uses only HTTPS to `auth.openai.com` for token exchange, signing keys and revocation discovery/revocation. Workers remain offline. See OpenAI's [registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) and [session rules](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions.md).
+
 ## Offline worker probes
 
 Use rootless Podman with cgroups v2. Pre-pull the Node image once; the probes never pull it themselves. Do not substitute a host process if isolation is unavailable.
