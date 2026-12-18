@@ -1,8 +1,5 @@
-import {
-  AgentWorkflowRunner,
-  type AgentWorkflow,
-} from "@future-agi/omega-core/workflow";
-import { randomUUID } from "node:crypto";
+import { AgentWorkflowRunner } from "@future-agi/omega-core/workflow";
+import { graph, roles, trialJournal, verifiedJson } from "./trial-recovery.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { archiveCase, blob, sha256, type HistoricalCase } from "./archivist.ts";
 import { dream, type Variation } from "./dreamer.ts";
@@ -25,38 +22,27 @@ import {
   trialVersion,
 } from "./trial-receipt.ts";
 
-const roles = [
-  "Archivist",
-  "Dreamer",
-  "Experimenter",
-  "Healer",
-  "Guardian",
-  "Narrator",
-] as const;
-const graph: AgentWorkflow = {
-  id: "rem-trial",
-  name: "REM short trial",
-  version: trialVersion,
-  nodes: roles.map((id) => ({ id, kind: "tool", config: { tool: id } })),
-  edges: roles
-    .slice(1)
-    .map((target, i) => ({ id: `to-${target}`, source: roles[i]!, target })),
-};
-
 function execute(
   db: DatabaseSync,
-  shift: string,
+  journal: ReturnType<typeof trialJournal>,
   v: Variation,
   deadline: number,
+  ledger: Ledger,
 ) {
-  const historical = prepareTarget();
-  const current = prepareTarget(true);
-  const ledger = new Ledger(db);
+  let targets:
+    | {
+        historical: ReturnType<typeof prepareTarget>;
+        snapshot: ReturnType<typeof prepareTarget>;
+      }
+    | undefined;
+  const { shift } = journal.input;
+  let index = 0;
   const immutable = seal(v);
   return (
     stage: Stage,
     check: Check,
     n: number,
+    restoreOnly: boolean,
     candidate?: string,
   ): Evidence => {
     if (seal(v) !== immutable || Date.now() >= deadline)
@@ -64,30 +50,28 @@ function execute(
     const task = [stage, check, n].join("-");
     const revision = revisions[stage];
     const sourceHash = sha256(candidate ?? blob(revision, "markdownlint.js"));
-    const saved = db
-      .prepare("SELECT * FROM observations WHERE shift=? AND task=?")
-      .get(shift, task);
-    if (saved) {
+    const row = journal.observations[index++];
+    if (row) {
+      const prior: Evidence = JSON.parse(String(row.payload));
       if (
-        typeof saved.payload !== "string" ||
-        sha256(saved.payload) !== saved.hash
-      )
-        throw new Error("Corrupt observation");
-      const prior: Evidence = JSON.parse(saved.payload);
-      if (
+        row.task !== task ||
+        prior.revision !== revision ||
         prior.seal !== immutable ||
         prior.sourceHash !== sourceHash ||
         prior.check !== check ||
         prior.stage !== stage ||
         !db
           .prepare(
-            "SELECT 1 FROM attempts WHERE shift=? AND task=? AND id=? AND status='passed'",
+            "SELECT 1 FROM attempts WHERE shift=? AND task=? AND id=? AND status='passed' AND kind='experiment' AND defect=? AND used=0",
           )
-          .get(shift, task, prior.attempt)
+          .get(shift, task, prior.attempt, v.fingerprint)
       )
         throw new Error("Unreconciled observation");
       return prior;
     }
+    if (restoreOnly) throw new Error("Missing checkpoint observation");
+    targets ??= { historical: prepareTarget(), snapshot: prepareTarget(true) };
+    if (Date.now() >= deadline) throw new Error("Trial expired");
     const reservation = ledger.reserve({
       shift,
       task,
@@ -97,7 +81,8 @@ function execute(
     const started = new Date().toISOString();
     let uncertain = true;
     try {
-      const target = stage === "snapshot" ? current : historical;
+      const target =
+        stage === "snapshot" ? targets.snapshot : targets.historical;
       const result = target.run(
         revision,
         true,
@@ -118,13 +103,10 @@ function execute(
         started,
         ended: new Date().toISOString(),
       };
-      const payload = JSON.stringify(observation);
-      db.prepare("INSERT INTO observations VALUES(?,?,?,?)").run(
-        shift,
-        task,
-        payload,
-        sha256(payload),
-      );
+      // A crash or failed write before ledger completion must never turn an
+      // already executed check into a retryable failure.
+      uncertain = true;
+      journal.observe(task, JSON.stringify(observation));
       ledger.finish(reservation.id, "passed");
       return observation;
     } catch (error) {
@@ -134,40 +116,170 @@ function execute(
   };
 }
 
+function propose(evidence: Evidence[]) {
+  const parent = evidence.filter((t) => t.stage === "parent");
+  const fix = evidence.filter((t) => t.stage === "fix");
+  if (
+    parent.length === 3 &&
+    fix.length === 3 &&
+    parent.every((t) => t.verdict === "FAIL") &&
+    fix.every((t) => t.verdict === "PASS")
+  )
+    return historicalProposal(evidence);
+}
+
+function approve(
+  history: HistoricalCase,
+  proposal: ReturnType<typeof historicalProposal>,
+) {
+  return guardEdit(
+    blob(history.origin.parent, "markdownlint.js"),
+    history.origin.affected.find((f) => f.path === "markdownlint.js")!.before,
+    proposal,
+  );
+}
+
+function verifyEvidence(db: DatabaseSync, receipt: TrialReceipt) {
+  const rows = db
+    .prepare(
+      `SELECT o.payload,o.hash,a.id FROM observations o
+    JOIN attempts a ON a.shift=o.shift AND a.task=o.task
+    WHERE o.shift=? AND a.status='passed' AND a.kind='experiment' AND a.defect=?
+    ORDER BY o.rowid`,
+    )
+    .all(receipt.shift, receipt.discoveryId);
+  const evidence = receipt.reproduction.evidence;
+  if (
+    rows.length !== evidence.length ||
+    rows.some((row, i) => {
+      const item = evidence[i]!;
+      const payload = JSON.stringify(item);
+      return (
+        row.id !== item.attempt ||
+        row.payload !== payload ||
+        row.hash !== sha256(payload) ||
+        item.seal !== receipt.testIntegrity.seal ||
+        item.revision !== revisions[item.stage]
+      );
+    })
+  )
+    throw new Error("Inconsistent trial observations");
+}
+
+// Completed v1 trials predate the resume cursor. Validate the original receipt
+// and its evidence without creating another run or appending a checkpoint.
+function cachedTrial(db: DatabaseSync, row: Record<string, unknown>) {
+  const receipt = verifiedJson<TrialReceipt>(
+    row.receipt,
+    row.hash,
+    "trial receipt",
+  );
+  const history = archiveCase();
+  const variation = dream(history);
+  const { shift, started, workflow } = receipt;
+  const steps = db
+    .prepare("SELECT * FROM dream_steps WHERE shift=? ORDER BY rowid")
+    .all(shift);
+  if (
+    row.fingerprint !== variation.fingerprint ||
+    receipt.discoveryId !== variation.fingerprint ||
+    shift !== row.shift ||
+    started !== row.started ||
+    workflow.version !== trialVersion ||
+    workflow.checkpoints.length !== roles.length + 1 ||
+    steps.length !== workflow.checkpoints.length ||
+    steps.some(
+      (s, i) =>
+        s.id !== workflow.checkpoints[i] ||
+        typeof s.payload !== "string" ||
+        sha256(s.payload) !== s.hash,
+    ) ||
+    steps.at(-1)?.run !== workflow.run
+  )
+    throw new Error("Incompatible trial receipt");
+  verifyEvidence(db, receipt);
+  const proposal = propose(receipt.reproduction.evidence);
+  const expected = makeTrialReceipt(
+    history,
+    variation,
+    receipt.reproduction.evidence,
+    proposal ? approve(history, proposal).patch : undefined,
+    { shift, started, run: workflow.run, checkpoints: workflow.checkpoints },
+  );
+  if (JSON.stringify({ ...expected, ended: receipt.ended }) !== row.receipt)
+    throw new Error("Incompatible trial receipt");
+  return { cached: true, receipt };
+}
+
 export async function trial(db: DatabaseSync) {
+  const now = new Date().toISOString();
   db.exec(`CREATE TABLE IF NOT EXISTS dreams(fingerprint TEXT PRIMARY KEY,shift TEXT UNIQUE,started TEXT,receipt TEXT,hash TEXT) STRICT;
  CREATE TABLE IF NOT EXISTS observations(shift TEXT,task TEXT,payload TEXT,hash TEXT,PRIMARY KEY(shift,task)) STRICT;
  CREATE TABLE IF NOT EXISTS dream_steps(id TEXT PRIMARY KEY,shift TEXT,run TEXT,payload TEXT,hash TEXT) STRICT;`);
-  const started = new Date().toISOString();
-  const deadline = Date.now() + 180000;
-  let shift = randomUUID() as string;
+  const ledger = new Ledger(db);
+  if (
+    db
+      .prepare("SELECT 1 FROM attempts WHERE status IN ('running','uncertain')")
+      .get()
+  )
+    throw new Error("Reconcile outstanding work before trial recovery");
+  const saved = db.prepare("SELECT * FROM dreams").all();
+  if (saved.length > 1) throw new Error("Ambiguous trial history");
+  const row = saved[0];
+  if (row && row.receipt !== null) return cachedTrial(db, row);
+
+  const journal = trialJournal(db, now);
+  const { shift, started } = journal.input;
+  const deadline = Date.parse(started) + 180000;
+  if (!Number.isFinite(deadline) || started > now || Date.now() >= deadline)
+    throw new Error("Trial expired or invalid start time");
+  if (
+    row &&
+    (row.shift !== shift || row.started !== started || row.hash !== null)
+  )
+    throw new Error("Incompatible unfinished trial");
+  const previous = journal.checkpoints.at(-1);
+  if (
+    !previous &&
+    db
+      .prepare("SELECT 1 FROM dream_steps UNION ALL SELECT 1 FROM observations")
+      .get()
+  )
+    throw new Error("Missing trial checkpoint cursor");
   let history: HistoricalCase;
   let v: Variation;
   let check: ReturnType<typeof execute>;
   let proposal: ReturnType<typeof historicalProposal> | undefined;
   let patch: ReturnType<typeof guardEdit>["patch"] | undefined;
-  let cached: TrialReceipt | undefined;
   const evidence: Evidence[] = [];
-  const checkpoints: string[] = [];
   let stage = "initialization";
   const runner = new AgentWorkflowRunner({
     journal: false,
     durability: "sync",
     maxConcurrency: 1,
     onCheckpoint(cp, context) {
-      if (cached) return;
-      const payload = JSON.stringify(cp);
-      db.prepare("INSERT INTO dream_steps VALUES(?,?,?,?,?)").run(
-        cp.id,
-        shift,
-        context.workflowRunId,
-        payload,
-        sha256(payload),
-      );
-      checkpoints.push(cp.id);
+      journal.append(cp, context.workflowRunId);
     },
   });
-  function register(role: (typeof roles)[number], action: () => void) {
+  // Omega restores workflow state, not controller closures. Reconstruct only
+  // deterministic values and verified observations for already completed roles.
+  function register(
+    role: (typeof roles)[number],
+    action: (restoreOnly: boolean) => void,
+  ) {
+    function materialize(restoreOnly: boolean) {
+      action(restoreOnly);
+      return sha256(JSON.stringify([history, v, evidence, proposal, patch]));
+    }
+    if (previous?.completedNodeIds.includes(role)) {
+      const cp = journal.checkpoints[roles.indexOf(role)]!;
+      const nodes = cp.state.nodes as Record<
+        string,
+        { content: { digest: string } }
+      >;
+      if (materialize(true) !== nodes[role]?.content.digest)
+        throw new Error("Incompatible trial evidence");
+    }
     runner.runtime.tools.register({
       name: role,
       description: role,
@@ -175,71 +287,40 @@ export async function trial(db: DatabaseSync) {
       mutating: true,
       execute: async () => {
         stage = role;
-        if (!cached) action();
-        return {
-          role,
-          completed: new Date().toISOString(),
-          observations: evidence.length,
-          cached: !!cached,
-        };
+        return { role, digest: materialize(false) };
       },
     });
   }
   register("Archivist", () => {
     history = archiveCase();
   });
-  register("Dreamer", () => {
+  register("Dreamer", (restoreOnly) => {
     v = dream(history);
-    const row = atomic(db, () => {
-      db.prepare(
-        "INSERT OR IGNORE INTO dreams(fingerprint,shift,started) VALUES(?,?,?)",
-      ).run(v.fingerprint, shift, started);
-      return db
-        .prepare("SELECT * FROM dreams WHERE fingerprint=?")
-        .get(v.fingerprint)!;
-    });
-    shift = String(row.shift);
-    if (row.receipt !== null) {
-      if (typeof row.receipt !== "string" || sha256(row.receipt) !== row.hash)
-        throw new Error("Corrupt trial receipt");
-      cached = JSON.parse(row.receipt) as TrialReceipt;
-      if (
-        cached.discoveryId !== v.fingerprint ||
-        cached.shift !== shift ||
-        cached.workflow.version !== trialVersion
-      )
+    if (row) {
+      if (row.fingerprint !== v.fingerprint)
         throw new Error("Incompatible trial");
-    }
+    } else if (restoreOnly) throw new Error("Missing trial identity");
+    else
+      db.prepare(
+        "INSERT INTO dreams(fingerprint,shift,started) VALUES(?,?,?)",
+      ).run(v.fingerprint, shift, started);
   });
-  register("Experimenter", () => {
-    check = execute(db, shift, v, deadline);
+  register("Experimenter", (restoreOnly) => {
+    check = execute(db, journal, v, deadline, ledger);
     for (const source of ["parent", "fix", "snapshot"] as const) {
       evidence.push(
-        check(source, "malformed", 1),
-        check(source, "malformed", 2),
-        check(source, "regression", 1),
+        check(source, "malformed", 1, restoreOnly),
+        check(source, "malformed", 2, restoreOnly),
+        check(source, "regression", 1, restoreOnly),
       );
     }
   });
   register("Healer", () => {
-    if (
-      evidence
-        .filter((t) => t.stage === "parent")
-        .every((t) => t.verdict === "FAIL") &&
-      evidence
-        .filter((t) => t.stage === "fix")
-        .every((t) => t.verdict === "PASS")
-    )
-      proposal = historicalProposal(evidence);
+    proposal = propose(evidence);
   });
-  register("Guardian", () => {
+  register("Guardian", (restoreOnly) => {
     if (!proposal) return;
-    const base = blob(history.origin.parent, "markdownlint.js");
-    const approved = guardEdit(
-      base,
-      history.origin.affected.find((f) => f.path === "markdownlint.js")!.before,
-      proposal,
-    );
+    const approved = approve(history, proposal);
     patch = approved.patch;
     for (const name of [
       "malformed",
@@ -253,33 +334,44 @@ export async function trial(db: DatabaseSync) {
         1 +
         evidence.filter((t) => t.stage === "candidate" && t.check === name)
           .length;
-      evidence.push(check("candidate", name, n, approved.source));
+      evidence.push(check("candidate", name, n, restoreOnly, approved.source));
     }
   });
   register("Narrator", () => {
     if (evidence.some((t) => t.seal !== seal(v)))
       throw new Error("Changed regression test");
   });
-  const result = await runner.run(graph, { input: {} });
+  const input = { input: journal.input, sessionId: shift };
+  const result = previous
+    ? await runner.resume(graph, input, {
+        checkpoint: previous,
+        previousCheckpoints: [...journal.checkpoints],
+        runId: journal.run,
+      })
+    : await runner.run(graph, input);
   if (result.status !== "succeeded")
     throw new Error(`${stage}: trial stopped; no verified outcome`);
-  if (cached) return { cached: true, receipt: cached };
+  const checkpoints = journal.checkpoints.map((cp) => cp.id);
   if (checkpoints.length !== roles.length + 1 || !v! || !history!)
     throw new Error("Incomplete workflow");
   const record = makeTrialReceipt(history, v, evidence, patch, {
     shift,
     started,
-    run: result.id,
+    run: previous?.phase === "finished" ? journal.run : result.id,
     checkpoints,
   });
   const payload = JSON.stringify(record);
-  if (
-    db
-      .prepare(
-        "UPDATE dreams SET receipt=?,hash=? WHERE fingerprint=? AND receipt IS NULL",
-      )
-      .run(payload, sha256(payload), v.fingerprint).changes !== 1
-  )
-    throw new Error("Duplicate trial completion");
+  atomic(db, () => {
+    verifyEvidence(db, record);
+    journal.complete();
+    if (
+      db
+        .prepare(
+          "UPDATE dreams SET receipt=?,hash=? WHERE fingerprint=? AND shift=? AND receipt IS NULL",
+        )
+        .run(payload, sha256(payload), v.fingerprint, shift).changes !== 1
+    )
+      throw new Error("Duplicate trial completion");
+  });
   return { cached: false, receipt: record };
 }

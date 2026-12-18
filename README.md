@@ -48,6 +48,14 @@ The first successful workflow persists its fingerprint, trials, checkpoint hashe
 
 `src/oauth-proof.ts` is a **non-executable specification** for the existing ChatGPT OAuth profile only. Neither replay nor the tests launch it. Provider-side credit prevention, verified provider-only network and credential isolation, and explicit approval are still required.
 
+## Supervised offline trial and recovery
+
+`npm run rem -- trial` runs one pinned Archivist → Dreamer → Experimenter → Healer → Guardian → Narrator workflow. It requires the replay prerequisites above and the matching `.rem/snapshot.json` archive (on initial setup only: `node src/baseline.ts fetch-snapshot > .rem/snapshot.json`). The candidate is a disclosed adaptation of the historical fix, not model output. A preventive result does not establish a new defect or verify a target quality gate. Review the private `dream-<fingerprint>.{json,md,test.mjs}` artifacts; never execute the generated test on the host.
+
+After an interruption, first confirm the old controller and workers have stopped. **Do not retry a running or uncertain reservation**; it requires independent reconciliation. If the ledger is clear and the original 180-second trial deadline has not expired, the same supervised `trial` command restores the last committed Omega checkpoint. It rechecks the pinned inputs and saved evidence, skips completed experiments, and keeps the original shift and checkpoint IDs across run IDs. A finished receipt is returned from cache, not executed again. Incompatible, damaged or expired partial trials are not reset automatically. Do not delete the ledger or change deadlines to force recovery. The standalone `src/recovery.ts` proof does not repair a trial.
+
+`test/trial.test.ts` exercises process loss with real Omega and disposable SQLite state, substituting fixtures for Git inputs and Podman execution. It neither launches a target nor contacts a provider.
+
 ## SonarQube Cloud setup
 
 1. After publication is approved, import `push-car1/rem` through the GitHub integration in SonarQube Cloud. Limit repository access to REM. Choose GitHub Actions analysis, disable automatic analysis for this project and leave the event gate unchanged.
