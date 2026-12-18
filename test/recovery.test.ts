@@ -1,8 +1,53 @@
 import { test, expect } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { proof, launch } from "../src/recovery.ts";
 import { openState } from "../src/state.ts";
+
+test.each(["interrupt", "restore"])(
+  "%s rejects a caller-selected database root without filesystem effects",
+  (mode) => {
+    const cwd = mkdtempSync(join(tmpdir(), "rem-cli-"));
+    try {
+      const root =
+        mode === "interrupt" ? join(cwd, "other") : "file:other?mode=rwc";
+      const child = spawnSync(
+        process.execPath,
+        [resolve("src/recovery.ts"), mode, root, "night"],
+        {
+          cwd,
+          env: { PATH: "/usr/bin:/bin", HOME: cwd },
+          encoding: "utf8",
+          timeout: 15000,
+        },
+      );
+      expect(child.status).toBe(1);
+      expect(child.stderr).toContain("Invalid proof mode");
+      expect(readdirSync(cwd)).toEqual([]);
+    } finally {
+      rmSync(cwd, { recursive: true });
+    }
+  },
+  20000,
+);
+
+test("the parent checks the proof root before changing the worker directory", () => {
+  const root = mkdtempSync(join(tmpdir(), "rem-parent-"));
+  try {
+    const alias = join(root, "alias");
+    symlinkSync(root, alias);
+    expect(() => launch(alias, "night", "restore")).toThrow("without links");
+    expect(() => launch(root + "/child/..", "night", "restore")).toThrow(
+      "Unsafe directory path",
+    );
+    expect(readdirSync(root)).toEqual(["alias"]);
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
 
 test("SIGKILL, durable resume, no duplicate effect or second resume", () => {
   const root = mkdtempSync("/tmp/rem-recovery-");

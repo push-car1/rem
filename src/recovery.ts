@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { directory } from "./paths.ts";
 import { openState } from "./state.ts";
 import { Ledger } from "./limits.ts";
 
@@ -26,8 +27,9 @@ const digest = (text: string) =>
 const version = digest(JSON.stringify(graph));
 const script = fileURLToPath(import.meta.url);
 
-async function exercise(root: string, shift: string, resume: boolean) {
-  const db = openState(root);
+async function exercise(shift: string, resume: boolean) {
+  // The parent selects the private proof directory. No CLI value is a path.
+  const db = openState(".");
   const ledger = new Ledger(db);
   db.exec(`CREATE TABLE IF NOT EXISTS snapshots(seq INTEGER PRIMARY KEY, run TEXT, checkpoint TEXT UNIQUE, payload TEXT, hash TEXT);
  CREATE TABLE IF NOT EXISTS effects(key TEXT PRIMARY KEY, artifact TEXT, hash TEXT);
@@ -150,8 +152,10 @@ export function launch(
   shift: string,
   mode: "interrupt" | "restore",
 ) {
-  return spawnSync(process.execPath, [script, mode, root, shift], {
-    env: { PATH: "/usr/bin:/bin", HOME: root },
+  const cwd = directory(root, true);
+  return spawnSync(process.execPath, [script, "--proof-worker", mode, shift], {
+    cwd,
+    env: { PATH: "/usr/bin:/bin", HOME: cwd },
     timeout: 15000,
     encoding: "utf8",
   });
@@ -182,10 +186,15 @@ export function proof(root: string) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === script) {
-  const [, , mode, root, shift] = process.argv;
-  if ((mode === "interrupt" || mode === "restore") && root && shift)
-    await exercise(root, shift, mode === "restore");
-  else if (!mode) {
+  const [, , command, mode, shift] = process.argv;
+  if (
+    process.argv.length === 5 &&
+    command === "--proof-worker" &&
+    (mode === "interrupt" || mode === "restore") &&
+    shift
+  )
+    await exercise(shift, mode === "restore");
+  else if (process.argv.length === 2) {
     openState().close();
     console.log(JSON.stringify(proof(mkdtempSync(".rem/proof-")), null, 2));
   } else throw new Error("Invalid proof mode");
