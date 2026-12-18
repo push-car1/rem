@@ -2,8 +2,9 @@ import { SubagentSupervisor } from "@future-agi/omega-core/subagents";
 import type { Sandbox, SandboxCommandResult } from "@future-agi/omega-core";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { directory, readRegular, withPrivateTemp } from "./paths.ts";
 import { fileURLToPath } from "node:url";
 import {
   engineEnv,
@@ -15,16 +16,27 @@ import {
 import { openState } from "./state.ts";
 import { Ledger } from "./limits.ts";
 
+export function readExecutable(path: string) {
+  if (!isAbsolute(path) || resolve(path) !== path || path.includes("\0"))
+    throw new Error("Expected a canonical absolute executable path");
+  const file = join(directory(dirname(path)), basename(path));
+  const binary = readRegular(
+    file,
+    (stat) =>
+      (stat.uid === 0 || stat.uid === process.getuid?.()) &&
+      (stat.mode & 0o022) === 0 &&
+      (stat.mode & 0o111) !== 0,
+  );
+  if (binary.subarray(0, 4).toString() !== "\x7fELF")
+    throw new Error("Expected the actual Linux Tirion binary, not a launcher");
+  return binary;
+}
+
 // A local-only binary layer. Never send the project, home, or a target checkout to the builder.
 function provision(path: string) {
-  const context = mkdtempSync("/tmp/rem-tirion-");
-  try {
-    const binary = readFileSync(path);
-    const sha256 = createHash("sha256").update(binary).digest("hex");
-    if (binary.subarray(0, 4).toString() !== "\x7fELF")
-      throw new Error(
-        "Expected the actual Linux Tirion binary, not a launcher",
-      );
+  const binary = readExecutable(path);
+  const sha256 = createHash("sha256").update(binary).digest("hex");
+  return withPrivateTemp("tirion", (context) => {
     writeFileSync(join(context, "tirion"), binary, { mode: 0o755 });
     writeFileSync(
       join(context, "Containerfile"),
@@ -42,13 +54,13 @@ function provision(path: string) {
       ],
       { env: engineEnv(), timeout: 90000, stdio: "pipe" },
     );
-    const id = readFileSync(join(context, "id"), "utf8").trim();
+    const id = readRegular(join(context, "id"), (stat) => stat.size <= 128)
+      .toString("utf8")
+      .trim();
     if (!/^(sha256:)?[a-f0-9]{64}$/.test(id))
       throw new Error("Unexpected image ID");
     return { id, sha256 };
-  } finally {
-    rmSync(context, { recursive: true });
-  }
+  });
 }
 const modes = {
   paths: ["storage", "paths", "--json"],
@@ -182,11 +194,11 @@ export function inspect(mode: Mode, exitCode: number, stdout: string) {
 async function smoke(path: string) {
   requireRootless();
   const db = openState();
-  const ledger = new Ledger(db);
-  const worker = provision(path);
-  const shift = randomUUID();
   const supervisor = new SubagentSupervisor({ maxDepth: 1, maxConcurrent: 1 });
   try {
+    const ledger = new Ledger(db);
+    const worker = provision(path);
+    const shift = randomUUID();
     for (const task of ["paths", "status", "timeout", "cancel"] as const) {
       const mode = task === "paths" ? "paths" : "status";
       const hold = task === "timeout" || task === "cancel";

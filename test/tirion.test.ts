@@ -1,5 +1,44 @@
 import { expect, test } from "vitest";
-import { inspect } from "../src/tirion.ts";
+import { inspect, readExecutable } from "../src/tirion.ts";
+import {
+  mkdtempSync,
+  writeFileSync,
+  symlinkSync,
+  chmodSync,
+  rmSync,
+} from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+test("binary provisioning only reads canonical trusted executable files, never launches them", () => {
+  const root = mkdtempSync(join(tmpdir(), "rem-binary-"));
+  try {
+    const file = join(root, "tirion");
+    const fixture = Buffer.from("\x7fELFsample");
+    writeFileSync(file, fixture, { mode: 0o700 });
+    expect(readExecutable(file)).toEqual(fixture);
+    symlinkSync(file, join(root, "link"));
+    symlinkSync(root, join(root, "alias"));
+    for (const path of [
+      "tirion",
+      root,
+      root + "/alias/tirion",
+      root + "/link",
+      root + "/../tirion",
+      file + "\0",
+    ])
+      expect(() => readExecutable(path)).toThrow();
+    for (const mode of [0o600, 0o777]) {
+      chmodSync(file, mode);
+      expect(() => readExecutable(file)).toThrow("Unsafe file");
+    }
+    chmodSync(file, 0o700);
+    writeFileSync(file, "#!/bin/sh");
+    expect(() => readExecutable(file)).toThrow("not a launcher");
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
 
 test("only the expected interactive refusal with zero model steps counts as a transport check", () => {
   const refusal = {

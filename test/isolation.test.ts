@@ -1,10 +1,20 @@
 import { test, expect } from "vitest";
-import { mkdtempSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import {
+  existsSync,
+  linkSync,
+  mkdtempSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { withPrivateTemp } from "../src/paths.ts";
 import { fence, readApproved } from "../src/isolation.ts";
 
 test("rejects links, traversal, control files and unauthorized outputs", () => {
-  const root = mkdtempSync("/tmp/rem-input-");
+  const root = mkdtempSync(join(tmpdir(), "rem-input-"));
   try {
     writeFileSync(join(root, "a.js"), "safe");
     symlinkSync("a.js", join(root, "b.js"));
@@ -22,6 +32,62 @@ test("rejects links, traversal, control files and unauthorized outputs", () => {
     rmSync(root, { recursive: true });
   }
 });
+test("even explicitly listed inputs must be regular, bounded and beneath a real directory", () => {
+  const root = mkdtempSync(join(tmpdir(), "rem-input-"));
+  try {
+    const path = join(root, "input.js");
+    writeFileSync(path, Buffer.alloc(1_000_001));
+    expect(() => readApproved(root, "input.js", ["input.js"])).toThrow(
+      "Unsafe file",
+    );
+    writeFileSync(path, "content");
+    symlinkSync(root, join(root, "redirect"));
+    expect(() =>
+      readApproved(join(root, "redirect"), "input.js", ["input.js"]),
+    ).toThrow();
+    linkSync(path, join(root, "second.js"));
+    expect(() => readApproved(root, "input.js", ["input.js"])).toThrow(
+      "Unsafe file",
+    );
+    for (const name of ["nested/input.js", "input.js\0", "..\\input.js", path])
+      expect(() => readApproved(root, name, [name])).toThrow("Unapproved path");
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
+
+test("scratch directories are unique and owner-only and always cleaned on failure", () => {
+  const root = mkdtempSync(join(tmpdir(), "rem-scratch-"));
+  let failed = "";
+  try {
+    const first = withPrivateTemp(
+      "canary",
+      (path) => {
+        expect(dirname(path)).toBe(root);
+        expect(statSync(path).mode & 0o777).toBe(0o700);
+        return path;
+      },
+      root,
+    );
+    expect(existsSync(first)).toBe(false);
+    expect(() =>
+      withPrivateTemp(
+        "tirion",
+        (path) => {
+          failed = path;
+          writeFileSync(join(path, "sample"), "test");
+          throw new Error("provision failed");
+        },
+        root,
+      ),
+    ).toThrow("provision failed");
+    expect(failed).not.toBe(first);
+    expect(existsSync(failed)).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
+
 test.each(["coding", "experiment"] as const)(
   "offline %s profile denies inheritance and access",
   (role) => {

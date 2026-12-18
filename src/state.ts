@@ -1,25 +1,67 @@
 import { DatabaseSync } from "node:sqlite";
-import { lstatSync, mkdirSync } from "node:fs";
+import { closeSync, constants, lstatSync, openSync } from "node:fs";
+import { directory } from "./paths.ts";
 import { join } from "node:path";
 
-export function openState(root = ".rem") {
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  const stat = lstatSync(root);
-  if (
-    !stat.isDirectory() ||
-    stat.uid !== process.getuid?.() ||
-    stat.mode & 0o077
-  )
-    throw new Error("State requires a private, owner-only directory");
-  const file = join(root, "controller.sqlite");
-  const existing = lstatSync(file, { throwIfNoEntry: false });
-  if (existing && (!existing.isFile() || existing.nlink !== 1))
-    throw new Error("Unsafe state file");
-  const db = new DatabaseSync(file);
-  db.exec(
-    `PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;`,
+const busyTimeout = 3000;
+
+function stateFile(root: string) {
+  const file = join(directory(root, true), "controller.sqlite");
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    const entry = lstatSync(file + suffix, { throwIfNoEntry: false });
+    if (
+      entry &&
+      (!entry.isFile() ||
+        entry.nlink !== 1 ||
+        entry.uid !== process.getuid?.() ||
+        (entry.mode & 0o022) !== 0)
+    )
+      throw new Error("Unsafe state file");
+  }
+  // Set private permissions at creation without truncating an existing ledger.
+  closeSync(
+    openSync(
+      file,
+      constants.O_CREAT |
+        constants.O_RDWR |
+        constants.O_NOFOLLOW |
+        constants.O_NONBLOCK,
+      0o600,
+    ),
   );
-  return db;
+  return file;
+}
+
+// SQLite can return a different journal mode without throwing. Verify the
+// effective connection before any checkpoint or reservation may be written.
+export function configureState(db: DatabaseSync) {
+  db.exec(
+    "PRAGMA trusted_schema=OFF; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;",
+  );
+  if (
+    db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal" ||
+    db.prepare("PRAGMA synchronous").get()?.synchronous !== 2 ||
+    db.prepare("PRAGMA foreign_keys").get()?.foreign_keys !== 1 ||
+    db.prepare("PRAGMA busy_timeout").get()?.timeout !== busyTimeout ||
+    db.prepare("PRAGMA trusted_schema").get()?.trusted_schema !== 0
+  )
+    throw new Error("Unsafe SQLite configuration");
+}
+
+export function openState(root = ".rem") {
+  const db = new DatabaseSync(stateFile(root), {
+    timeout: busyTimeout,
+    enableForeignKeyConstraints: true,
+    enableDoubleQuotedStringLiterals: false,
+    allowExtension: false,
+  });
+  try {
+    configureState(db);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 export function atomic<T>(db: DatabaseSync, action: () => T): T {

@@ -16,6 +16,20 @@ const replacements = [
   "      return process.exit(exitCodes.unexpectedError);",
 ];
 
+// Compare identifiers by code unit, independent of the controller locale.
+function hasEditKeys(raw: object) {
+  const keys = Object.keys(raw).sort((left, right) => {
+    if (left === right) return 0;
+    return left < right ? -1 : 1;
+  });
+  return (
+    keys.length === 3 &&
+    keys[0] === "after" &&
+    keys[1] === "before" &&
+    keys[2] === "path"
+  );
+}
+
 // A single closed edit, not a general patch parser. Never accept a worker path
 // as a filesystem argument or let its output select an executable or test.
 export function guardEdit(base: string, expectedHash: string, raw: unknown) {
@@ -23,7 +37,7 @@ export function guardEdit(base: string, expectedHash: string, raw: unknown) {
     !raw ||
     typeof raw !== "object" ||
     Array.isArray(raw) ||
-    Object.keys(raw).sort().join() !== "after,before,path"
+    !hasEditKeys(raw)
   )
     throw new Error("Expected one source edit");
   const { path, before, after } = raw as Record<string, unknown>;
