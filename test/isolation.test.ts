@@ -88,6 +88,17 @@ test("scratch directories are unique and owner-only and always cleaned on failur
   }
 });
 
+test("Tirion storage uses the coding worker's disposable tmpfs, not a host mount", () => {
+  const args = fence("coding");
+  expect(args).toContain("--env=TIRION_HOME=/tmp/tirion-home");
+  expect(args).toContain(
+    "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777",
+  );
+  expect(args).not.toContainEqual(
+    expect.stringMatching(/^(--mount|--volume|-v)/),
+  );
+});
+
 test.each(["coding", "experiment"] as const)(
   "offline %s profile denies inheritance and access",
   (role) => {

@@ -161,6 +161,8 @@ function transport(
 export function inspect(mode: Mode, exitCode: number, stdout: string) {
   try {
     const parsed = JSON.parse(stdout);
+    // These are worker-reported strings, never host paths. fence() gives each
+    // container its own disposable /tmp tmpfs.
     if (mode === "paths")
       return exitCode === 0 &&
         Array.isArray(parsed?.data?.artifacts) &&

@@ -78,3 +78,21 @@ test("storage must stay in the disposable worker, and errors never pass", () => 
     ),
   ).toBe("FAIL");
 });
+
+test("storage rejects a substituted home or a noncanonical workspace even on success", () => {
+  const tirion_home = "/tmp/tirion-home";
+  const leaf = `work-${"a".repeat(32)}`;
+  const workspace_root = `${tirion_home}/workspaces/${leaf}`;
+  for (const override of [
+    { tirion_home: "/tmp/other" },
+    { tirion_home: `${tirion_home}/` },
+    { workspace_root: `${tirion_home}-other/workspaces/${leaf}` },
+    { workspace_root: `${tirion_home}/../tirion-home/workspaces/${leaf}` },
+    { workspace_root: `${workspace_root}/child` },
+    { workspace_root: workspace_root.slice(0, -1) },
+    { workspace_root: [workspace_root] },
+  ]) {
+    const data = { artifacts: [], tirion_home, workspace_root, ...override };
+    expect(inspect("paths", 0, JSON.stringify({ data }))).toBe("FAIL");
+  }
+});
