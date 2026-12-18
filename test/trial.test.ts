@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { inspectProof, proofInputs } from "../src/proof-evidence.ts";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sha256 } from "../src/archivist.ts";
@@ -104,6 +111,40 @@ test("six real Omega stages produce a sealed preventive receipt and a read-only 
   db.exec("UPDATE dreams SET receipt='{}'");
   await expect(trial(db)).rejects.toThrow("Corrupt trial receipt");
 });
+
+test("the proof boundary kills only after acknowledgement 11 and validates the restored receipt and original prefix", async () => {
+  const inputs = proofInputs();
+  interrupt("proof");
+  const before = inspectProof(inputs);
+  expect(before.steps).toHaveLength(4);
+  expect(before.observations).toHaveLength(11);
+  expect(before.attempts.at(-1)).toMatchObject({
+    task: "candidate-malformed-2",
+    status: "passed",
+  });
+  const { receipt } = await trial(db);
+  const base = exportTrial(receipt);
+  expect(worker).toHaveBeenCalledTimes(4);
+  const after = inspectProof(inputs, before);
+  expect(after.run).not.toBe(before.run);
+  expect(after.steps).toHaveLength(7);
+  expect(after.evidence).toHaveLength(15);
+  expect(() => inspectProof(inputs, { ...before, shift: "different" })).toThrow(
+    "identity",
+  );
+  const altered = structuredClone(before);
+  altered.steps[0]!.hash = "tampered";
+  expect(() => inspectProof(inputs, altered)).toThrow("records changed");
+  for (const suffix of ["md", "json", "test.mjs"]) {
+    const name = `${base}.${suffix}`;
+    const bytes = readFileSync(name);
+    writeFileSync(name, Buffer.alloc(bytes.length));
+    expect(() => inspectProof(inputs, before)).toThrow("artifact mismatch");
+    writeFileSync(name, bytes);
+  }
+  db.exec("UPDATE attempts SET status='uncertain' WHERE id=15");
+  expect(() => inspectProof(inputs, before)).toThrow("evidence mismatch");
+}, 20000);
 
 test("SIGKILL mid-Experimenter and mid-Guardian resumes the same trial without repeating effects", async () => {
   interrupt("effect-4");

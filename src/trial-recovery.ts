@@ -30,7 +30,7 @@ export const graph: AgentWorkflow = {
 };
 
 // Omega fingerprints the graph, not the implementation of the experiment.
-const contract = sha256(
+export const contract = sha256(
   JSON.stringify([
     graph,
     cases,
@@ -52,7 +52,7 @@ export function verifiedJson<T>(
   return JSON.parse(payload);
 }
 
-function validateStep(
+export function validateStep(
   cp: AgentWorkflowCheckpoint,
   index: number,
   input: object,

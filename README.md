@@ -56,6 +56,22 @@ After an interruption, first confirm the old controller and workers have stopped
 
 `test/trial.test.ts` exercises process loss with real Omega and disposable SQLite state, substituting fixtures for Git inputs and Podman execution. It neither launches a target nor contacts a provider.
 
+## Supervised Podman recovery proof (opt-in, separate from `rem trial`)
+
+Only after explicit approval, from the reviewed REM checkout root, run **once**:
+
+```sh
+node src/podman-proof.ts --supervised
+```
+
+- Use Linux, non-root Node 22.18+ without preload flags, the installed locked dependencies, `/usr/bin/git`, `/usr/bin/python3` with SQLite (immutable production preflight), and `/usr/bin/podman` rootless with cgroups v2. No downloads, logins or credentials are needed. The exact image above must already be local. Do not substitute a host worker.
+- Use an idle, dedicated Podman store with no containers, no other activity, and readable `file` or `journald` events. The proof requires full container IDs, image identity and nanosecond start timestamps. Leave the production controller stopped and its owner-only `.rem/` quiescent, with no SQLite sidecars, pending trials or unresolved reservations. Keep the clock stable.
+- The approved bare repository must contain the pinned objects, with independent pack or loose files, no alternates or links. Both verified offline archives must already exist. Allow space for another private copy. The proof copies only Git object data and the shallow boundary, not repository configuration, hooks, credentials, the production ledger or receipts. It pins the copy's HEAD to the reviewed snapshot.
+
+The supervisor creates `.rem/podman-proof-XXXXXX/` with its own `.rem/`. It interrupts only its first child, synchronously after committing `candidate-malformed-2` (11 passed reservations, 11 observations, 4 checkpoints). It checks the committed WAL state and actual Podman starts before launching the ordinary trial CLI in the same disposable directory. Omega resumes under the **original** 180-second deadline; there is no manual pause or deadline reset. The second process must add exactly four workers and finish with the same shift, unchanged original rows, seven checkpoints across two runs, no outstanding reservations and a verified `PREVENTIVE_REGRESSION` receipt. No inference, publication or target quality analysis is performed.
+
+Accept only exit 0 with `productionUnchanged: true`. The supervisor compares SHA-256 digests for the production controller and existing receipts before and after the proof. Keep `interrupted.json`, `verified.json`, the disposable ledger and its receipt private. Never execute the exported `.test.mjs` on the host. On any preflight, interruption, accounting, isolation, deadline, integrity or preservation failure, **stop**. Do not relaunch, resume manually, remove evidence or clear reservations. Confirm controller and worker termination and reconcile independently. The proof is not part of `npm test` or `npm run coverage`.
+
 ## SonarQube Cloud setup
 
 1. After publication is approved, import `push-car1/rem` through the GitHub integration in SonarQube Cloud. Limit repository access to REM. Choose GitHub Actions analysis, disable automatic analysis for this project and leave the event gate unchanged.

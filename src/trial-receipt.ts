@@ -98,8 +98,8 @@ export function makeTrialReceipt(
   };
 }
 export type TrialReceipt = ReturnType<typeof makeTrialReceipt>;
-export function exportTrial(r: TrialReceipt) {
-  const md = `# Dream Receipt · ${r.decision}
+export function trialMarkdown(r: TrialReceipt) {
+  return `# Dream Receipt · ${r.decision}
 
 ${r.reason}
 
@@ -125,9 +125,11 @@ ${r.repair.patch?.diff ?? ""}\`\`\`
 Tirion: ${r.repair.tirionSession}. SonarQube: ${r.quality.gate}. Publication: ${r.publication}. No merge.
 See the paired JSON for test content, hashes, checkpoints, attempt IDs, timestamps and the upstream correction.
 `;
+}
+export function exportTrial(r: TrialReceipt) {
   return exportArtifacts(r.discoveryId, [
     ["json", JSON.stringify(r, null, 2) + "\n"],
-    ["md", md],
+    ["md", trialMarkdown(r)],
     ["test.mjs", r.regression.source],
   ]);
 }

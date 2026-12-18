@@ -44,6 +44,13 @@ mock.method(db, "exec", (sql: string) => {
   )
     process.kill(process.pid, "SIGKILL");
 });
+if (stop === "proof") {
+  const { armBoundary } = await import("../src/proof-evidence.ts");
+  armBoundary(db, () => {
+    process.kill(process.pid, "SIGKILL");
+    throw new Error("Expected proof interruption");
+  });
+}
 const { trial } = await import("../src/trial.ts");
 await trial(db);
 throw new Error("Expected interruption");
