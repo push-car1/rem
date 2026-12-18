@@ -1,0 +1,60 @@
+# REM — Regression Evolution Machine
+
+*Software that dreams. Code that wakes up stronger.*
+
+[MIT license](LICENSE) · [Third-party attribution](THIRD_PARTY_NOTICES.md)
+
+Day 2: local historical replay and integration probes only. Use a trusted checkout of REM, from its root, on Linux with Node 22.18+ (tested with 22.23.1). No prompt that requests coding, inference budget, scheduled shift, PR publication or automatic merge is enabled.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+npm run format:check
+npm run coverage
+npm run rem -- doctor
+node src/recovery.ts
+```
+
+The recovery command deliberately kills **its own child process** after a committed SQLite effect. It resumes a deterministic Omega graph in a fresh process. Look for a single `receive`, a reconciled `verify`, one effect and three checkpoints across two run IDs. Private state lives in `.rem/` (owner only); `coverage/lcov.info` is generated locally. Do not publish the state, raw logs, dependency cache or worker image. A running or uncertain reservation requires reconciliation; do not delete the database to clear a limit.
+
+## Offline worker probes
+
+Use rootless Podman with cgroups v2. Pre-pull the Node image once; the probes never pull it themselves. Do not substitute a host process if isolation is unavailable.
+
+```sh
+podman pull docker.io/library/node@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3
+node src/probe.ts
+node src/tirion.ts /absolute/path/to/trusted/tirion
+```
+
+The last command copies only the Linux ELF binary to a local image. Use the actual executable, not a shell launcher. It checks the storage JSON, the expected rejection of interactive-only `/status` over stdin, and timeout and cancellation while waiting for EOF. Expected failures are not coding successes. The provider is unreachable by design. No host workspace or credentials are mounted.
+
+## Historical replay: markdownlint-cli #689
+
+External study target: [markdownlint-cli](https://github.com/igorshubovych/markdownlint-cli), MIT, copyright (c) 2016–2020 Igor Shubovych. Keep its license with any copies. The probe reads fixed commit `5606033542fff4f91cedad1542c33ce02bd12fbf` from a separate bare repository. For a fresh workspace, after `doctor`:
+
+```sh
+env -i PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null -c fetch.fsckObjects=true clone --bare --single-branch --no-tags https://github.com/igorshubovych/markdownlint-cli .rem/markdownlint.git
+node src/baseline.ts fetch > .rem/baseline.json
+node src/baseline.ts check
+npm run rem -- replay
+```
+
+`fetch` downloads only pinned npm tarballs and checks integrity. `check` rechecks each archive, unpacks it in the offline container and checks the CLI version and linting of clean Markdown. The baseline alone is not a reproduction.
+
+`replay` runs the deterministic Omega Archivist → Experimenter workflow. The Archivist verifies the fix's parent `bcd2150442b2e9724a6d4bfa646686867a916f6e`, the change scope, upstream test and identical input fixture and lock. The Experimenter runs the regression assertion twice per revision in separate offline containers. This replays the upstream CLI behavior, not the entire AVA suite. The expected failure is exit 1 **with both** a missing-configuration diagnostic and lint errors, followed by exit 4 with only the configuration diagnostic on the fix. A container failure does not count as a product failure.
+
+The first successful workflow persists its fingerprint, trials, checkpoint hashes and Dream Receipt in `.rem/controller.sqlite` and exports `.rem/dream-<fingerprint>.{md,json}`. Running `replay` again retrieves the original receipt without repeating the experiments. For independent reproduction use a fresh trusted REM checkout and the setup above, not deletion of an existing ledger. A historical reproduction is not a new discovery or a REM-authored repair.
+
+`src/oauth-proof.ts` is a **non-executable specification** for the existing ChatGPT OAuth profile only. Neither replay nor the tests launch it. Provider-side credit prevention, verified provider-only network and credential isolation, and explicit approval are still required.
+
+## SonarQube Cloud setup
+
+1. After publication is approved, import `push-car1/rem` through the GitHub integration in SonarQube Cloud. Limit repository access to REM. Choose GitHub Actions analysis, disable automatic analysis for this project and leave the event gate unchanged.
+2. Copy the organization and project **keys**, not display names, into GitHub → Settings → Secrets and variables → Actions → Variables as `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY`.
+3. Only after credential approval, store a least-privilege analysis token as the Actions **secret** `SONAR_TOKEN`. Never paste it in chat or in a file. This workflow assumes the default Cloud region.
+4. Run **Actions → REM quality proof → Run workflow** on `main`. Compare the Cloud analysis revision to the full GitHub SHA, confirm LCOV import and inspect the actual gate. This is not a PR workflow. See [SonarSource's GitHub Actions guide](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/ci-based-analysis/github-actions-for-sonarcloud).
+
+## Quality evidence
+
+The manual GitHub Actions workflow is for approved REM main-branch analysis only. It requires `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY` and an approved `SONAR_TOKEN` secret. No project or credentials are provisioned by this checkout. A local test, a workflow file or a REM gate does not certify a target patch. Only a trusted result for the expected project, commit and analysis ID can pass the local evidence check.

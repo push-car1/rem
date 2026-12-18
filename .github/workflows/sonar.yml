@@ -1,0 +1,41 @@
+name: REM quality proof
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require approved main and Cloud project
+        env:
+          PROJECT: ${{ vars.SONAR_PROJECT_KEY }}
+          ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$PROJECT" =~ ^[A-Za-z0-9_.:-]+$ ]]
+          [[ "$ORGANIZATION" =~ ^[A-Za-z0-9_-]+$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.1
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build && npm run coverage && test -s coverage/lcov.info
+      - name: Check revision and token availability
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          test -n "$SONAR_TOKEN"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code HEAD -- src test sonar-project.properties
+      - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >-
+            -Dsonar.scm.revision=${{ github.sha }}
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}

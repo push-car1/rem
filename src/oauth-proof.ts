@@ -1,0 +1,48 @@
+// Reviewable data only: no subprocess, credential lookup, provider client or launch path.
+// These CLI flags are NOT a provider-side credit cap or a network boundary.
+export const oauthProof = {
+  state: "BLOCKED",
+  requires: [
+    "VERIFIED_NO_CREDIT_USE_OR_RELOAD",
+    "VERIFIED_PROVIDER_ONLY_EGRESS_AND_CREDENTIAL_ISOLATION",
+    "EXPLICIT_APPROVAL",
+  ],
+  maxAdditionalUsd: 0,
+  provider: "openai_codex",
+  authentication: "existing ChatGPT OAuth only",
+  fallback: false,
+  retryLimit: 0,
+  args: [
+    "--build-provider-profile",
+    "chatgpt",
+    "--build-base-model",
+    "gpt-6.3-astra",
+    "--ephemeral",
+    "--prompt",
+    "-",
+    "--format",
+    "result-json",
+    "--prompt-permission-mode",
+    "fail-on-ask",
+    "--allow-network=deny",
+    "--shell-sandbox",
+    "required",
+    "--deny-tool",
+    "*",
+    "--no-subagents",
+    "--no-memory-auto-save",
+    "--max-model-requests",
+    "1",
+    "--timeout",
+    "60",
+  ],
+  stdin:
+    "Return exactly the following text, with no formatting or tool use: REM_OAUTH_PROOF_OK",
+  expected: {
+    exit: 0,
+    modelSteps: 1,
+    answer: "REM_OAUTH_PROOF_OK",
+    toolCalls: 0,
+    creditsSpent: 0,
+  },
+} as const;
