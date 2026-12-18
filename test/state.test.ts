@@ -49,6 +49,19 @@ test("new state is owner-only, uses verified durable SQLite settings and rejects
   }
 });
 
+test("a malformed existing ledger is rejected without overwriting evidence", () => {
+  const root = privateRoot();
+  try {
+    const file = join(root, "controller.sqlite");
+    const damaged = "not a SQLite database";
+    writeFileSync(file, damaged, { mode: 0o600 });
+    expect(() => openState(root)).toThrow(/not a database/i);
+    expect(readFileSync(file, "utf8")).toBe(damaged);
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
+
 test("a silently refused WAL setting fails closed", () => {
   const db = new DatabaseSync(":memory:", { timeout: 3000 });
   try {
