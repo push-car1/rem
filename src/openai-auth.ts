@@ -2,6 +2,7 @@ import { createPublicKey } from "node:crypto";
 import { request } from "node:https";
 import { rootCertificates } from "node:tls";
 import { issuer } from "./oauth.ts";
+import { AuthFailure } from "./auth-error.ts";
 
 const token = "/api/accounts/oauth/token";
 const discovery = "/.well-known/openid-configuration";
@@ -51,9 +52,17 @@ function send(path: string, form?: URLSearchParams) {
 
 async function document(path: string, form?: URLSearchParams) {
   const { status, text } = await send(path, form);
-  const data: unknown = JSON.parse(text);
-  if (!data || typeof data !== "object" || Array.isArray(data))
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = null;
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    if (path === token && status === 200)
+      throw new AuthFailure("TOKEN_RESPONSE_INVALID");
     throw new Error("Invalid OAuth document");
+  }
   if (
     status !== 200 &&
     !(path === token && (status === 400 || status === 401) && "error" in data)

@@ -10,7 +10,8 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import { directory } from "./paths.ts";
 import { atomic, openState } from "./state.ts";
-import type { Credentials } from "./oauth.ts";
+import { openAIProfile, type Credentials } from "./oauth.ts";
+import { AuthFailure } from "./auth-error.ts";
 
 // Only the installation key goes to the desktop Secret Service. No key, grant
 // or token in argv, logs, settings, REM state, or worker environments.
@@ -80,6 +81,7 @@ type Account = {
   revision: string;
   status:
     | "AUTHORIZED"
+    | "UNVERIFIED"
     | "PLAN_DISABLED"
     | "UNCERTAIN"
     | "REAUTHORIZE"
@@ -87,6 +89,12 @@ type Account = {
   expires: number | null;
   sealed: Uint8Array | null;
 };
+
+// Use the existing durable representation for a client with no verified
+// subject. This also recognizes earlier invalid-code records without copying
+// or migrating any sealed credentials. Verified refresh failures keep their subject.
+const accountState = `id, expires, CASE WHEN status='REAUTHORIZE' AND subject IS NULL
+  THEN 'UNVERIFIED' ELSE status END AS status`;
 
 export function authStore() {
   const db = accountDB();
@@ -134,7 +142,12 @@ export function authStore() {
   }
   function read(account: Account) {
     const bytes = account.sealed;
-    if (!bytes) throw new Error("Sign-in required");
+    if (
+      !bytes ||
+      !account.subject ||
+      (account.status !== "AUTHORIZED" && account.status !== "UNCERTAIN")
+    )
+      throw new Error("Sign-in required");
     const decipher = createDecipheriv(
       "aes-256-gcm",
       unlock().key,
@@ -159,14 +172,38 @@ export function authStore() {
       db.close();
     },
     installation: () => unlock().id,
+    retain(client: string) {
+      openAIProfile.checkClient(client);
+      // Autocommit before acknowledging the callback. A duplicate client must
+      // never overwrite a prior (possibly verified) account or its revision.
+      const revision = randomUUID();
+      const saved = db
+        .prepare(
+          `INSERT INTO accounts(client,revision,status) VALUES(?,?,'REAUTHORIZE')`,
+        )
+        .run(client, revision);
+      if (saved.changes !== 1) throw new AuthFailure("CLIENT_STORAGE_FAILED");
+      return {
+        id: Number(saved.lastInsertRowid),
+        client,
+        revision,
+        status: "UNVERIFIED",
+        subject: null,
+        expires: null,
+        sealed: null,
+      } satisfies Account;
+    },
     list: () =>
       db
-        .prepare("SELECT id,status,expires FROM accounts ORDER BY id")
+        .prepare(`SELECT ${accountState} FROM accounts ORDER BY id`)
         .all() as Pick<Account, "id" | "status" | "expires">[],
     select(id: number) {
-      const row = db.prepare("SELECT * FROM accounts WHERE id=?").get(id) as
-        Account | undefined;
-      if (!row) throw new Error("Unknown registration");
+      const row = db
+        .prepare(
+          `SELECT ${accountState}, client, subject, revision, sealed FROM accounts WHERE id=?`,
+        )
+        .get(id) as Account | undefined;
+      if (!row) throw new AuthFailure("SIGN_IN_REQUIRED");
       return row;
     },
     read,
@@ -183,18 +220,17 @@ export function authStore() {
       return { ...row, revision };
     },
     replace(
-      previous: Account | undefined,
+      previous: Account,
       client: string,
       subject: string | null,
-      status: Account["status"],
+      status: Exclude<Account["status"], "UNVERIFIED">,
       tokens?: Credentials,
     ) {
       if (
-        previous &&
-        (previous.client !== client ||
-          (previous.subject !== null && previous.subject !== subject))
+        previous.client !== client ||
+        (previous.subject !== null && previous.subject !== subject)
       )
-        throw new Error("Account mismatch");
+        throw new AuthFailure("IDENTITY_VALIDATION_FAILED");
       if (tokens && !subject) throw new Error("Unverified identity");
       const values = [
         randomUUID(),
@@ -202,27 +238,21 @@ export function authStore() {
         tokens?.expires ?? null,
         tokens && subject ? seal(client, subject, tokens) : null,
       ] as const;
-      const saved = previous
-        ? db
-            .prepare(
-              `UPDATE accounts SET revision=?,status=?,expires=?,sealed=?,subject=?
+      const saved = db
+        .prepare(
+          `UPDATE accounts SET revision=?,status=?,expires=?,sealed=?,subject=?
         WHERE id=? AND revision=? AND client=? AND subject IS ?`,
-            )
-            .run(
-              ...values,
-              subject,
-              previous.id,
-              previous.revision,
-              client,
-              previous.subject,
-            )
-        : db
-            .prepare(
-              "INSERT INTO accounts(revision,status,expires,sealed,client,subject) VALUES(?,?,?,?,?,?)",
-            )
-            .run(...values, client, subject);
+        )
+        .run(
+          ...values,
+          subject,
+          previous.id,
+          previous.revision,
+          client,
+          previous.subject,
+        );
       if (saved.changes !== 1) throw new Error("Stale session");
-      return previous?.id ?? Number(saved.lastInsertRowid);
+      return previous.id;
     },
   };
 }

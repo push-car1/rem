@@ -13,7 +13,9 @@ import {
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { authorize } from "../src/auth.ts";
+import { authStore } from "../src/auth-store.ts";
 import { revoke, signingKey, tokenEndpoint } from "../src/openai-auth.ts";
 import { issuer } from "../src/oauth.ts";
 
@@ -59,6 +61,8 @@ let scope: string;
 let seq: number;
 let listener: Promise<void>;
 let redirectError: string;
+let wrongState: boolean;
+let callbackStatus: number;
 let form: URLSearchParams;
 let revokePath: string;
 
@@ -104,14 +108,14 @@ async function browser(start: string) {
     400,
   );
   const query = new URLSearchParams({
-    state: params.get("state")!,
-    code: "fixture-code",
+    state: wrongState ? "wrong-state" : params.get("state")!,
+    code: `fixture-code-${params.get("state")}`,
   });
   if (params.get("client_id") === "dynamic_agent_client")
     query.set("client_id", id);
   if (redirectError) query.set("error", redirectError);
   const answer = await local(`${callback}?${query}`);
-  expect(answer.code).toBe(redirectError ? 400 : 200);
+  expect(answer.code).toBe(redirectError || wrongState ? 400 : callbackStatus);
 }
 function reply(statusCode: number, body: string) {
   return (options: { path: string }, receive: (res: EventEmitter) => void) => {
@@ -140,6 +144,8 @@ beforeEach(() => {
   scope = grants;
   seq = 0;
   redirectError = "";
+  wrongState = false;
+  callbackStatus = 200;
   revokePath = issuer + "/fixture/revoke";
   fake.keyring.mockImplementation((_cmd, [action], opts) => {
     if (action === "store") secret = opts.input;
@@ -191,6 +197,35 @@ const expected = {
   publication: "BLOCKED",
 };
 
+async function expectIncomplete() {
+  fake.keyring.mockClear();
+  const requests = fake.https.mock.calls.length;
+  expect(await authorize("status")).toEqual({
+    inference: "BLOCKED",
+    publication: "BLOCKED",
+    additionalUsd: 0,
+    accounts: [{ account: 1, status: "UNVERIFIED" }],
+  });
+  const store = authStore();
+  try {
+    const row = store.select(1);
+    expect(row).toMatchObject({
+      client: id,
+      status: "UNVERIFIED",
+      subject: null,
+      expires: null,
+      sealed: null,
+    });
+    expect(() => store.read(row)).toThrow("Sign-in required");
+  } finally {
+    store.close();
+  }
+  for (const action of ["renew", "disconnect"])
+    await expect(authorize(action, 1)).rejects.toThrow("SIGN_IN_REQUIRED");
+  expect(fake.keyring).not.toHaveBeenCalled();
+  expect(fake.https).toHaveBeenCalledTimes(requests);
+}
+
 async function cli(args: string[], tty = true) {
   const oldExit = process.exitCode;
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -202,7 +237,8 @@ async function cli(args: string[], tty = true) {
     ...process,
     ...terminal,
     env: {},
-    getuid: () => 1000,
+    // Simulate a non-root terminal; filesystem checks still use the fixture owner's uid.
+    getuid: vi.fn(process.getuid).mockReturnValueOnce(1000),
     argv: [process.execPath, join(process.cwd(), "src/auth.ts"), ...args],
     execArgv: [],
     exitCode: 0,
@@ -235,6 +271,7 @@ test("registration requires an interactive terminal and explicit consent; diagno
   });
   const failure = await cli(["register"]);
   expect(failure.code).toBe(1);
+  expect(failure.output).toContain("CREDENTIAL_STORAGE_FAILED");
   expect(failure.output).not.toContain("private-input");
   expect(fake.desktop).not.toHaveBeenCalled();
   expect(fake.https).not.toHaveBeenCalled();
@@ -291,7 +328,9 @@ test("returning user is bound to the verified subject; hints never enter launche
   await register();
   const host = params.get("ext_agent_host_id");
   fields = { sub: "different" };
-  await expect(authorize("login", 1)).rejects.toThrow("mismatch");
+  await expect(authorize("login", 1)).rejects.toThrow(
+    "IDENTITY_VALIDATION_FAILED",
+  );
   await listener;
   expect(params.get("ext_agent_host_id")).toBe(host);
   expect(params.has("agent_name_hint")).toBe(false);
@@ -306,13 +345,14 @@ test("returning user is bound to the verified subject; hints never enter launche
 
 test("denial stops before token exchange; identity without consent permits explicit reconsent only", async () => {
   redirectError = "access_denied";
-  await expect(register()).rejects.toThrow();
+  await expect(register()).rejects.toThrow("CALLBACK_REJECTED");
   await listener;
+  expect(await authorize("status")).toMatchObject({ accounts: [] });
   expect(fake.https).not.toHaveBeenCalled();
   redirectError = "";
   scope = "openid profile email";
   expect(await register()).toEqual({ ...expected, status: "PLAN_DISABLED" });
-  await expect(authorize("renew", 1)).rejects.toThrow("Sign-in");
+  await expect(authorize("renew", 1)).rejects.toThrow("SIGN_IN_REQUIRED");
   scope = grants;
   expect(await authorize("login", 1)).toEqual(expected);
   await listener;
@@ -320,21 +360,23 @@ test("denial stops before token exchange; identity without consent permits expli
 });
 
 test.each([{ aud: "other" }, { iss: "other" }, { nonce: "bad" }, { exp: 0 }])(
-  "invalid signed identity %# cannot create an account",
+  "invalid signed identity %# retains only an unverified client",
   async (change) => {
     fields = change;
-    await expect(register()).rejects.toThrow("Invalid token response");
+    await expect(register()).rejects.toThrow("IDENTITY_VALIDATION_FAILED");
     await listener;
-    expect(await authorize("status")).toMatchObject({ accounts: [] });
+    await expectIncomplete();
   },
 );
 
 test("an invalid first code saves only the client for a separately requested fresh login", async () => {
   fake.https.mockImplementationOnce(reply(400, '{"error":"invalid_grant"}'));
-  expect(await register()).toEqual({ ...expected, status: "REAUTHORIZE" });
+  await expect(register()).rejects.toThrow("TOKEN_EXCHANGE_FAILED");
+  await listener;
+  await expectIncomplete();
   const state = params.get("state");
   const host = params.get("ext_agent_host_id");
-  await expect(authorize("renew", 1)).rejects.toThrow("Sign-in");
+  await expect(authorize("renew", 1)).rejects.toThrow("SIGN_IN_REQUIRED");
   expect(fake.https).toHaveBeenCalledTimes(1);
   expect(fake.desktop).toHaveBeenCalledTimes(1);
   expect(await authorize("login", 1)).toEqual(expected);
@@ -344,15 +386,123 @@ test("an invalid first code saves only the client for a separately requested fre
   expect(params.get("client_id")).toBe(id);
   expect(params.has("id_token_hint")).toBe(false);
   fields = { sub: "changed" };
-  await expect(authorize("login", 1)).rejects.toThrow("mismatch");
+  await expect(authorize("login", 1)).rejects.toThrow(
+    "IDENTITY_VALIDATION_FAILED",
+  );
   await listener;
 });
 
-test("token endpoint denial creates no registration or identity", async () => {
+test("token endpoint denial retains the client, never a verified identity", async () => {
   fake.https.mockImplementationOnce(reply(400, '{"error":"access_denied"}'));
-  await expect(register()).rejects.toThrow("declined");
+  await expect(register()).rejects.toThrow("TOKEN_EXCHANGE_FAILED");
+  await listener;
+  await expectIncomplete();
+});
+
+test("a failed launcher reports only the browser stage and saves nothing", async () => {
+  fake.desktop.mockImplementationOnce(() => {
+    throw new Error("private-launcher-detail");
+  });
+  await expect(register()).rejects.toThrow(/^BROWSER_AUTHORIZATION_FAILED$/);
+  expect(await authorize("status")).toMatchObject({ accounts: [] });
+  expect(fake.https).not.toHaveBeenCalled();
+});
+
+test("incomplete token set after valid identity cannot promote the client", async () => {
+  fake.https.mockImplementationOnce((opts, receive) =>
+    reply(200, JSON.stringify({ scope: grants, id_token: signed() }))(
+      opts,
+      receive,
+    ),
+  );
+  await expect(register()).rejects.toThrow(/^TOKEN_RESPONSE_INVALID$/);
+  await listener;
+  expect(fake.https).toHaveBeenCalledTimes(2);
+  await expectIncomplete();
+});
+
+test("wrong state cannot persist a client or start the exchange", async () => {
+  wrongState = true;
+  await expect(register()).rejects.toThrow("CALLBACK_REJECTED");
   await listener;
   expect(await authorize("status")).toMatchObject({ accounts: [] });
+  expect(fake.https).not.toHaveBeenCalled();
+});
+
+test("a duplicate issued client fails before callback acknowledgement and cannot replace an existing grant", async () => {
+  await register();
+  callbackStatus = 500;
+  await expect(register()).rejects.toThrow("CLIENT_STORAGE_FAILED");
+  await listener;
+  expect(fake.https).toHaveBeenCalledTimes(2);
+  expect(await authorize("renew", 1)).toEqual(expected);
+});
+
+test.each([
+  [503, '{"error":"private-provider-detail"}', "TOKEN_EXCHANGE_FAILED"],
+  [200, "malformed-private-provider-detail", "TOKEN_RESPONSE_INVALID"],
+  [200, '{"id_token":"private-provider-detail"}', "IDENTITY_VALIDATION_FAILED"],
+] as const)(
+  "CLI only reports the failed stage after HTTP %i (case %#)",
+  async (http, body, stage) => {
+    fake.https.mockImplementationOnce(reply(http, body));
+    fake.question.mockResolvedValueOnce("yes");
+    const result = await cli(["register"]);
+    await listener;
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(stage);
+    for (const sensitive of [
+      "private-provider-detail",
+      id,
+      "fixture-code",
+      params.get("state"),
+      params.get("nonce"),
+      form.get("code_verifier"),
+      secret,
+    ])
+      expect(result.output).not.toContain(sensitive);
+    await expectIncomplete();
+  },
+);
+
+test("signing-key failure never activates tokens; fresh login reuses only the client and host", async () => {
+  const endpoint = fake.https.getMockImplementation()!;
+  fake.https
+    .mockImplementationOnce(endpoint)
+    .mockImplementationOnce(reply(503, "private-provider-detail"));
+  await expect(register()).rejects.toThrow("SIGNING_KEYS_UNAVAILABLE");
+  await listener;
+  const original = params;
+  await expectIncomplete();
+  expect(await authorize("login", 1)).toEqual(expected);
+  await listener;
+  expect(params.get("client_id")).toBe(id);
+  expect(params.get("ext_agent_host_id")).toBe(
+    original.get("ext_agent_host_id"),
+  );
+  for (const field of ["state", "nonce", "code_challenge"])
+    expect(params.get(field)).not.toBe(original.get(field));
+  expect(params.has("id_token_hint")).toBe(false);
+});
+
+test("failure committing verified credentials leaves only the original client on restart", async () => {
+  await authorize("status");
+  const db = new DatabaseSync(
+    join(fake.home, ".rem-chatgpt/controller.sqlite"),
+  );
+  try {
+    db.exec(`CREATE TRIGGER fail_seal BEFORE UPDATE OF sealed ON accounts
+      BEGIN SELECT RAISE(ABORT, 'private-storage-detail'); END`);
+    await expect(register()).rejects.toThrow(/^CREDENTIAL_STORAGE_FAILED$/);
+    await listener;
+    expect(fake.https).toHaveBeenCalledTimes(2);
+    await expectIncomplete();
+    db.exec("DROP TRIGGER fail_seal");
+    expect(await authorize("login", 1)).toEqual(expected);
+    await listener;
+  } finally {
+    db.close();
+  }
 });
 
 test("refresh is exclusive, rotates durably and clears unusable tokens", async () => {
@@ -360,7 +510,7 @@ test("refresh is exclusive, rotates durably and clears unusable tokens", async (
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.advanceTimersByTime(3600001);
   const first = authorize("renew", 1);
-  await expect(authorize("renew", 1)).rejects.toThrow("Sign-in required");
+  await expect(authorize("renew", 1)).rejects.toThrow("SIGN_IN_REQUIRED");
   expect(await first).toEqual(expected);
   expect(Object.fromEntries(form)).toEqual({
     client_id: id,
@@ -374,7 +524,7 @@ test("refresh is exclusive, rotates durably and clears unusable tokens", async (
   );
   expect(await authorize("renew", 1)).toMatchObject({ status: "REAUTHORIZE" });
   expect(form.get("refresh_token")).toBe("fixture-refresh-2");
-  await expect(authorize("renew", 1)).rejects.toThrow("Sign-in");
+  await expect(authorize("renew", 1)).rejects.toThrow("SIGN_IN_REQUIRED");
 });
 
 test("ambiguous rotation is never retried and is not reported as signed out", async () => {
@@ -382,12 +532,63 @@ test("ambiguous rotation is never retried and is not reported as signed out", as
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.advanceTimersByTime(3600001);
   fake.https.mockImplementationOnce(reply(503, '{"error":"invalid_grant"}'));
-  await expect(authorize("renew", 1)).rejects.toThrow("unavailable");
-  await expect(authorize("renew", 1)).rejects.toThrow("Sign-in");
+  await expect(authorize("renew", 1)).rejects.toThrow("TOKEN_EXCHANGE_FAILED");
+  await expect(authorize("renew", 1)).rejects.toThrow("SIGN_IN_REQUIRED");
   expect(await authorize("status")).toMatchObject({
     accounts: [{ status: "UNCERTAIN" }],
   });
   expect(fake.https).toHaveBeenCalledTimes(3);
+});
+
+test("SIGKILL at the first exchange boundary leaves a durable unverified client", async () => {
+  // Inline child gets only a temporary home. Replace system integrations before
+  // loading REM, and kill the child instead of sending any HTTPS request.
+  const { spawnSync } =
+    await vi.importActual<typeof import("node:child_process")>(
+      "node:child_process",
+    );
+  const child = spawnSync(process.execPath, ["--input-type=module", "-"], {
+    cwd: fake.home,
+    env: { HOME: fake.home, PATH: "/usr/bin:/bin" },
+    timeout: 5000,
+    encoding: "utf8",
+    input: `
+      import os from "node:os";
+      import child from "node:child_process";
+      import { EventEmitter } from "node:events";
+      import { get } from "node:http";
+      import https from "node:https";
+      import { syncBuiltinESMExports } from "node:module";
+      os.userInfo = () => ({ homedir: process.cwd() });
+      let key;
+      child.spawnSync = (_, [action], options) => {
+        if (action === "store") key = options.input;
+        return {status:0, stdout:key};
+      };
+      child.spawn = (_, [start]) => {
+        if (new URL(start).hostname !== "127.0.0.1") throw new Error("Not loopback");
+        get(start, response => {
+          response.resume();
+          const params = new URL(response.headers.location).searchParams;
+          const callback = new URL(params.get("redirect_uri"));
+          if (callback.origin !== new URL(start).origin) throw new Error("Not loopback");
+          callback.search = new URLSearchParams({client_id:"${id}", code:"fixture-code", state:params.get("state")});
+          get(callback, result => result.resume());
+        });
+        return Object.assign(new EventEmitter(), { unref() {} });
+      };
+      https.request = options => {
+        if (options.path !== "${authPath}") throw new Error("Unexpected route");
+        process.kill(process.pid,"SIGKILL");
+      };
+      syncBuiltinESMExports();
+      const {authorize} = await import("${new URL("../src/auth.ts", import.meta.url).href}");
+      await authorize("register");
+    `,
+  });
+  expect(child.error).toBeUndefined();
+  expect(child.signal, child.stderr).toBe("SIGKILL");
+  await expectIncomplete();
 });
 
 test("disconnect revokes only at the discovered issuer endpoint and retains the registration without tokens", async () => {
@@ -401,7 +602,7 @@ test("disconnect revokes only at the discovered issuer endpoint and retains the 
     token_type_hint: "refresh_token",
     token: "fixture-refresh-1",
   });
-  await expect(authorize("renew", 1)).rejects.toThrow("Sign-in");
+  await expect(authorize("renew", 1)).rejects.toThrow("SIGN_IN_REQUIRED");
   expect(await authorize("login", 1)).toEqual(expected);
   await listener;
   expect(params.get("client_id")).toBe(id);
@@ -416,7 +617,7 @@ test("hostile discovery cannot redirect a secret or prevent local disconnection"
     revocation: "UNCONFIRMED",
   });
   expect(fake.https).toHaveBeenCalledTimes(3);
-  await expect(authorize("renew", 1)).rejects.toThrow("Sign-in");
+  await expect(authorize("renew", 1)).rejects.toThrow("SIGN_IN_REQUIRED");
 });
 
 test("reject redirects, oversized bodies, ambiguous or unsuitable signing keys without additional requests", async () => {
@@ -445,14 +646,20 @@ test("reject redirects, oversized bodies, ambiguous or unsuitable signing keys w
 
 test("keyring failure stops before registration; linked and nonprivate state cannot be opened", async () => {
   fake.keyring.mockReturnValueOnce({ status: 1 });
-  await expect(register()).rejects.toThrow("Secret Service");
+  await expect(register()).rejects.toThrow("CREDENTIAL_STORAGE_FAILED");
   expect(fake.desktop).not.toHaveBeenCalled();
   const path = join(fake.home, ".rem-chatgpt/controller.sqlite");
   chmodSync(path, 0o644);
-  await expect(authorize("status")).rejects.toThrow("Unsafe");
+  expect(() => authStore()).toThrow("Unsafe account file");
+  await expect(authorize("status")).rejects.toThrow(
+    "CREDENTIAL_STORAGE_FAILED",
+  );
   rmSync(path);
   symlinkSync("missing", path);
-  await expect(authorize("status")).rejects.toThrow("Unsafe");
+  expect(() => authStore()).toThrow("Unsafe account file");
+  await expect(authorize("status")).rejects.toThrow(
+    "CREDENTIAL_STORAGE_FAILED",
+  );
 });
 
 test("wrong vault key fails closed without replacing it or exposing credentials", async () => {

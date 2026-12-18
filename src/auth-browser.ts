@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { userInfo } from "node:os";
 import { challenge, issuer, openAIProfile } from "./oauth.ts";
+import { AuthFailure } from "./auth-error.ts";
 
 function launch(url: string, failed: () => void) {
   const env: NodeJS.ProcessEnv = {
@@ -34,8 +35,9 @@ function launch(url: string, failed: () => void) {
 }
 
 type Grant = ReturnType<ReturnType<typeof challenge>["consume"]>;
-export async function browserGrant(
+export async function browserGrant<T>(
   host: string,
+  accept: (client: string) => T,
   selected?: string,
   hint?: string,
   consent = false,
@@ -49,9 +51,9 @@ export async function browserGrant(
   });
   let timer: NodeJS.Timeout | undefined;
   try {
-    return await new Promise<Grant>((resolve, reject) => {
+    return await new Promise<Grant & { registration: T }>((resolve, reject) => {
       const fail = () =>
-        reject(new Error("Browser authorization did not complete"));
+        reject(new AuthFailure("BROWSER_AUTHORIZATION_FAILED"));
       timer = setTimeout(fail, 300_000);
       server.on("error", fail);
       server.listen(0, "127.0.0.1", () => {
@@ -84,19 +86,32 @@ export async function browserGrant(
           }
           if (!opened || !path.startsWith("/auth/callback?"))
             return res.writeHead(404).end();
+          let grant: Grant;
           try {
-            const grant = pending.consume(`http://${authority}${path}`);
-            res
-              .writeHead(200, { "Content-Type": "text/plain" })
-              .end(
-                "Return to REM to check authorization. You can close this tab.",
-                () => resolve(grant),
-              );
+            grant = pending.consume(`http://${authority}${path}`);
           } catch {
-            res
+            return res
               .writeHead(400)
-              .end("Sign-in declined or invalid. Return to REM.", fail);
+              .end("Sign-in declined or invalid. Return to REM.", () =>
+                reject(new AuthFailure("CALLBACK_REJECTED")),
+              );
           }
+          let registration: T;
+          try {
+            registration = accept(grant.client);
+          } catch {
+            return res
+              .writeHead(500)
+              .end("Registration not saved. Return to REM.", () =>
+                reject(new AuthFailure("CLIENT_STORAGE_FAILED")),
+              );
+          }
+          res
+            .writeHead(200, { "Content-Type": "text/plain" })
+            .end(
+              "Return to REM to check authorization. You can close this tab.",
+              () => resolve({ ...grant, registration }),
+            );
         });
         try {
           launch(`http://${authority}${start}`, fail);

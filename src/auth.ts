@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { authStore } from "./auth-store.ts";
+import { AuthFailure } from "./auth-error.ts";
 import { browserGrant } from "./auth-browser.ts";
 import { exchange, openAIProfile, refreshForm } from "./oauth.ts";
 import { revoke, signingKey, tokenEndpoint } from "./openai-auth.ts";
@@ -26,8 +27,9 @@ async function login(store: Store, prior?: Account) {
   const host = store.installation();
   const hint =
     prior?.status === "AUTHORIZED" ? store.read(prior).idToken : undefined;
-  const { form, nonce, client } = await browserGrant(
+  const { form, nonce, client, registration } = await browserGrant(
     host,
+    (issued) => prior ?? store.retain(issued),
     prior?.client,
     hint,
     prior?.status === "PLAN_DISABLED",
@@ -39,16 +41,11 @@ async function login(store: Store, prior?: Account) {
     signingKey,
     nonce,
   );
-  if (grant.status === "REAUTHORIZE") {
-    // A rejected code cannot establish identity. Keep only the new client
-    // for an explicitly requested fresh login; never replace a saved grant.
-    if (prior) throw new Error("Code declined");
-    const id = store.replace(undefined, client, null, "REAUTHORIZE");
-    return status(store.select(id));
-  }
+  if (grant.status === "REAUTHORIZE")
+    throw new AuthFailure("TOKEN_EXCHANGE_FAILED");
   const subject = createHash("sha256").update(grant.subject).digest("hex");
   const id = store.replace(
-    prior,
+    registration,
     client,
     subject,
     grant.status,
@@ -58,7 +55,8 @@ async function login(store: Store, prior?: Account) {
 }
 
 async function renew(store: Store, account: Account) {
-  if (account.status !== "AUTHORIZED") throw new Error("Sign-in required");
+  if (account.status !== "AUTHORIZED")
+    throw new AuthFailure("SIGN_IN_REQUIRED");
   const tokens = store.read(account);
   if (tokens.expires > Date.now()) return status(account);
   // Claim durably before sending. Lost responses never trigger a retry of a
@@ -103,14 +101,17 @@ async function disconnect(store: Store, account: Account) {
 }
 
 export async function authorize(action: string, id?: number) {
-  const store = authStore();
+  let store: Store | undefined;
   try {
+    store = authStore();
     if (action === "status")
       return { ...restrictions, accounts: store.list().map(status) };
     if (action === "register" && id === undefined)
       return { ...restrictions, ...(await login(store)) };
-    if (!id) throw new Error("Account required");
+    if (!id) throw new AuthFailure("SIGN_IN_REQUIRED");
     const account = store.select(id);
+    if (account.status === "UNVERIFIED" && action !== "login")
+      throw new AuthFailure("SIGN_IN_REQUIRED");
     switch (action) {
       case "login":
         return { ...restrictions, ...(await login(store, account)) };
@@ -119,10 +120,14 @@ export async function authorize(action: string, id?: number) {
       case "disconnect":
         return { ...restrictions, ...(await disconnect(store, account)) };
       default:
-        throw new Error("Unknown action");
+        throw new AuthFailure("SIGN_IN_REQUIRED");
     }
+  } catch (error) {
+    if (error instanceof AuthFailure) throw error;
+    // SQLite, crypto and keyring errors may carry private details.
+    throw new AuthFailure("CREDENTIAL_STORAGE_FAILED");
   } finally {
-    store.close();
+    store?.close();
   }
 }
 
@@ -199,10 +204,12 @@ if (
 ) {
   try {
     await cli(process.argv.slice(2));
-  } catch {
+  } catch (error) {
     // Never print exceptions, response bodies, identities, or OAuth URLs.
+    const code =
+      error instanceof AuthFailure ? error.code : "LOCAL_AUTHORIZATION_FAILED";
     console.error(
-      "REM authorization stopped. Check the local terminal, desktop keyring and account status. No inference. Do not retry uncertain requests.",
+      `REM authorization stopped: ${code}. Check local status. No inference. Do not retry uncertain requests.`,
     );
     process.exitCode = 1;
   }

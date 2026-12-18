@@ -1,4 +1,5 @@
 import { createHash, randomBytes, verify, type KeyObject } from "node:crypto";
+import { AuthFailure } from "./auth-error.ts";
 
 // Shared protocol only. Transport and signing-key trust are supplied separately.
 export const issuer = "https://auth.openai.com";
@@ -165,7 +166,12 @@ async function identity(
     h.x5u !== undefined
   )
     throw new Error("Invalid signing header");
-  const key = await resolveKey(h.kid);
+  let key: KeyObject;
+  try {
+    key = await resolveKey(h.kid);
+  } catch {
+    throw new AuthFailure("SIGNING_KEYS_UNAVAILABLE");
+  }
   if (
     key.type !== "public" ||
     key.asymmetricKeyType !== "rsa" ||
@@ -230,7 +236,7 @@ function responseTokens(
     ttl <= 0 ||
     ttl > 86400
   )
-    throw new Error("Invalid token set");
+    throw new AuthFailure("TOKEN_RESPONSE_INVALID");
   return { access, refresh, expires: Date.now() + ttl * 1000 };
 }
 
@@ -242,19 +248,17 @@ async function response(
   let result;
   try {
     result = object(await endpoint(form));
-  } catch {
-    throw new Error(
-      profile !== openAIProfile
-        ? "Mock exchange unavailable"
-        : "Token exchange unavailable",
-    );
+  } catch (error) {
+    if (profile !== openAIProfile) throw new Error("Mock exchange unavailable");
+    if (error instanceof AuthFailure) throw error;
+    throw new AuthFailure("TOKEN_EXCHANGE_FAILED");
   }
   if ("error" in result) {
     if (
       form.get("grant_type") === "authorization_code" &&
       result.error !== "invalid_grant"
     )
-      throw new Error("Code declined");
+      throw new AuthFailure("TOKEN_EXCHANGE_FAILED");
     if (
       [
         "invalid_grant",
@@ -267,7 +271,7 @@ async function response(
       ].includes(typeof result.error === "string" ? result.error : "")
     )
       return null;
-    throw new Error("Token exchange refused");
+    throw new AuthFailure("TOKEN_EXCHANGE_FAILED");
   }
   return result;
 }
@@ -289,7 +293,7 @@ export async function exchange(
     const idToken =
       result.id_token === undefined ? previous?.idToken : result.id_token;
     if (typeof idToken !== "string" || idToken.length > 16384)
-      throw new Error("Missing ID token");
+      throw new AuthFailure("TOKEN_RESPONSE_INVALID");
     // Refresh may omit a new ID token. Never treat an old hint as fresh proof.
     const subject =
       previous && result.id_token === undefined
@@ -319,12 +323,11 @@ export async function exchange(
       scope: scopes.join(" "),
     };
     return { status: "AUTHORIZED", subject, credentials } as const;
-  } catch {
+  } catch (error) {
     // Parser errors and endpoint diagnostics can contain token fragments.
-    throw new Error(
-      profile !== openAIProfile
-        ? "Invalid mock token response"
-        : "Invalid token response",
-    );
+    if (profile !== openAIProfile)
+      throw new Error("Invalid mock token response");
+    if (error instanceof AuthFailure) throw error;
+    throw new AuthFailure("IDENTITY_VALIDATION_FAILED");
   }
 }
