@@ -168,7 +168,7 @@ function verifyEvidence(db: DatabaseSync, receipt: TrialReceipt) {
 
 // Completed v1 trials predate the resume cursor. Validate the original receipt
 // and its evidence without creating another run or appending a checkpoint.
-function cachedTrial(db: DatabaseSync, row: Record<string, unknown>) {
+export function cachedTrial(db: DatabaseSync, row: Record<string, unknown>) {
   const receipt = verifiedJson<TrialReceipt>(
     row.receipt,
     row.hash,

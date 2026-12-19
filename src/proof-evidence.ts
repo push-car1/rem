@@ -79,7 +79,12 @@ export function proofInputs() {
 }
 type Inputs = ReturnType<typeof proofInputs>;
 
-function readEvidence(db: DatabaseSync, inputs: Inputs, final: boolean) {
+function readEvidence(
+  db: DatabaseSync,
+  inputs: Inputs,
+  final: boolean,
+  artifacts = ".rem",
+) {
   const count = final ? tasks.length : boundary;
   requireMatch(
     db.prepare("PRAGMA integrity_check").get()?.integrity_check === "ok" &&
@@ -225,7 +230,7 @@ function readEvidence(db: DatabaseSync, inputs: Inputs, final: boolean) {
       patch,
       { shift, started, run, checkpoints },
     );
-    verifyReceipt(receipt, expected, record.receipt);
+    verifyReceipt(receipt, expected, record.receipt, artifacts);
   }
   return {
     shift,
@@ -243,6 +248,7 @@ function verifyReceipt(
   receipt: TrialReceipt,
   expected: TrialReceipt,
   payload: unknown,
+  artifactRoot: string,
 ) {
   const end = Date.parse(receipt.ended);
   requireMatch(
@@ -264,7 +270,7 @@ function verifyReceipt(
   };
   for (const [extension, text] of Object.entries(artifacts)) {
     const bytes = readRegular(
-      `.rem/dream-${expected.discoveryId}.${extension}`,
+      `${artifactRoot}/dream-${expected.discoveryId}.${extension}`,
       (s) =>
         s.uid === process.getuid?.() &&
         (s.mode & 0o777) === 0o600 &&
@@ -276,6 +282,41 @@ function verifyReceipt(
 
 export type ProofSnapshot = ReturnType<typeof readEvidence>;
 
+// Also used on an immutable, quiescent snapshot by the morning report.
+export function verifyRestoration(
+  db: DatabaseSync,
+  inputs: Inputs,
+  prior: ProofSnapshot,
+  artifacts: string,
+) {
+  const current = readEvidence(db, inputs, true, artifacts);
+  requireMatch(
+    current.shift === prior.shift &&
+      current.started === prior.started &&
+      current.run !== prior.run &&
+      prior.run === current.steps[0]?.run &&
+      prior.steps.length === 4 &&
+      prior.attempts.length === boundary &&
+      prior.observations.length === boundary &&
+      prior.evidence.length === boundary &&
+      prior.receiptHash === null,
+    "Lost original trial identity",
+  );
+  for (const key of [
+    "steps",
+    "attempts",
+    "observations",
+    "evidence",
+  ] as const) {
+    requireMatch(
+      JSON.stringify(current[key].slice(0, prior[key].length)) ===
+        JSON.stringify(prior[key]),
+      "Completed proof records changed",
+    );
+  }
+  return current;
+}
+
 // Normal WAL-aware SQLite reads: a killed controller can leave committed pages
 // outside the main database. Do not use immutable mode for disposable state.
 export function inspectProof(inputs: Inputs, prior?: ProofSnapshot) {
@@ -285,23 +326,9 @@ export function inspectProof(inputs: Inputs, prior?: ProofSnapshot) {
   });
   try {
     db.exec("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;");
-    const current = readEvidence(db, inputs, !!prior);
-    if (prior) {
-      requireMatch(
-        current.shift === prior.shift &&
-          current.started === prior.started &&
-          current.run !== prior.run,
-        "Lost original trial identity",
-      );
-      for (const key of ["steps", "attempts", "observations"] as const) {
-        requireMatch(
-          JSON.stringify(current[key].slice(0, prior[key].length)) ===
-            JSON.stringify(prior[key]),
-          "Completed proof records changed",
-        );
-      }
-    }
-    return current;
+    return prior
+      ? verifyRestoration(db, inputs, prior, ".rem")
+      : readEvidence(db, inputs, false);
   } finally {
     db.close();
   }

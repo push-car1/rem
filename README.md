@@ -81,6 +81,20 @@ node src/tirion.ts /absolute/path/to/trusted/tirion
 
 The last command copies only the Linux ELF binary to a local image. Use the actual executable, not a shell launcher. It checks the storage JSON, the expected rejection of interactive-only `/status` over stdin, and timeout and cancellation while waiting for EOF. Expected failures are not coding successes. The provider is unreachable by design. No host workspace or credentials are mounted.
 
+## REM — While You Were Sleeping
+
+*Your code dreamed. Here is what it learned.*
+
+With the controller stopped, generate the offline Morning Report from the checkout root:
+
+```sh
+npm run rem -- morning
+```
+
+Open `.rem/morning.html` directly in a browser or read `.rem/morning.md`. Both views use the same snapshot. Expand a Dream Receipt to compare assertions with CLI exit codes and recorded checkpoint times. **Print report** includes the evidence. **Read briefing** is optional and only appears when the browser offers an on-device English voice. The dashboard needs no server, CDN, provider or external script. Keep the files private and retain their relative paths for the local JSON links.
+
+The command only writes the report pair. It does not start or resume work, run a target, read authorization state, or publish anything. It checks existing controller receipts and saved Podman recovery proofs against local Git inputs, attempt and observation records, and Omega checkpoints. Recovery proofs are shown separately; a repeated fix isn't a second discovery. Pending SQLite writes, incomplete records, missing exports and verification failures are flagged for review. Don't delete a journal or retry uncertain work to populate the report. Times are recorded UTC intervals, not evidence of continuous unattended operation. Worker limits aren't measured resource consumption.
+
 ## Historical replay: markdownlint-cli #689
 
 External study target: [markdownlint-cli](https://github.com/igorshubovych/markdownlint-cli), MIT, copyright (c) 2016–2020 Igor Shubovych. Keep its license with any copies. The probe reads fixed commit `5606033542fff4f91cedad1542c33ce02bd12fbf` from a separate bare repository. For a fresh workspace, after `doctor`:

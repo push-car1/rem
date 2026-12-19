@@ -130,7 +130,10 @@ else if (process.argv[2] === "trial" && process.argv.length === 3)
   await runTrial();
 else if (process.argv[2] === "replay" && process.argv.length === 3)
   await reproduce();
-else {
-  console.error("Usage: rem doctor | replay | trial");
+else if (process.argv[2] === "morning" && process.argv.length === 3) {
+  const { exportMorning } = await import("./morning.ts");
+  console.log(await exportMorning());
+} else {
+  console.error("Usage: rem doctor | replay | trial | morning");
   process.exitCode = 2;
 }
