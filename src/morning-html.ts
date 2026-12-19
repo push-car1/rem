@@ -3,6 +3,7 @@ import type { Finding } from "./morning-evidence.ts";
 import {
   agentTime,
   duration,
+  releaseContext,
   seconds,
   tagline,
   title,
@@ -118,6 +119,9 @@ export function dashboard(d: Digest) {
 <div class="duo"><article class="box"><h3>Candidate review &amp; rejections</h3><p>${escape(d.candidates)}</p></article><article class="box"><h3>Recovery events</h3>${d.events.map((e) => `<p>${escape(e)}</p>`).join("") || "<p>No verified recovery events recorded.</p>"}</article></div>
 <div class="row"><h3>Dream Receipts</h3>${d.findings.length ? '<button id="expand">Expand evidence</button>' : "No verified receipts."}</div>
 ${d.findings.map(record).join("\n")}</section>
+<section><p class="kicker">03 / Project history</p><h2>${escape(releaseContext.title)}</h2>
+<p class="note">${escape(releaseContext.scope)}</p>
+<div class="duo">${releaseContext.notes.map(([heading, text]) => `<article class="box"><h3>${escape(heading)}</h3><p>${escape(text)}</p></article>`).join("")}</div></section>
 </main><footer><p>${escape(d.resources)}</p><p>REM · Offline report. Times reflect recorded activity only.</p></footer>
 <script>${behavior}</script></body></html>\n`;
 }

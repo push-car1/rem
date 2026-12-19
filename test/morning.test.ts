@@ -122,6 +122,40 @@ test("both reports isolate recovery reruns from counts, durations and six-stage 
   );
 });
 
+test("release notes stay separate from local receipts, checks and recovery evidence", () => {
+  const proof: Finding = {
+    ...mockTrial,
+    kind: "Recovery proof",
+    recoveries: ["Interrupted after 11 acknowledged experiments."],
+  };
+  const digest = summarize({ findings: [mockTrial, proof], warnings: [] });
+  expect(digest.findings).toEqual([mockTrial, proof]);
+  expect(digest.metrics.map((m) => m[1])).toEqual([
+    "1",
+    "2 / 3",
+    "12.000 s",
+    "7",
+  ]);
+  expect(digest.briefing).not.toMatch(/Tirion|UTC midnight|HTTP 200/);
+  for (const report of [dashboard(digest), markdown(digest)]) {
+    const [local, notes] = report.split(
+      "Release context · Outside trial totals",
+    );
+    expect(local).toContain("Deterministic Omega regression experiments");
+    expect(local).toContain("Verified Podman recovery · Interrupted after 11");
+    expect(local).not.toMatch(/Development case|HTTP 200/);
+    expect(notes).toContain("Development case · UTC midnight rollover");
+    expect(notes).toContain("Tirion-assisted functional testing");
+    expect(notes).toContain("failed before the fix and passed after");
+    expect(notes).toContain("Live provider connectivity · UNCERTAIN");
+    expect(notes).toContain("HTTP 200");
+    expect(notes).toContain("Completion and usage were not verified");
+    expect(notes).toContain(
+      "Autonomous overnight execution is not implemented",
+    );
+  }
+});
+
 test("the visible UTC timeline preserves stage order and dates across midnight", () => {
   const start = Date.parse("2026-12-31T23:59:55.125Z");
   const stamp = (seconds: number) =>
@@ -201,6 +235,8 @@ test("no records: missing information is not shown as zero runtime or a successf
   for (const text of [dashboard(digest), markdown(digest)]) {
     expect(text).toContain("No verified primary");
     expect(text).toContain("Execution mode unknown");
+    expect(text).toContain("Release context · Outside trial totals");
+    expect(text).not.toContain("Verified Podman recovery");
     expect(text).toContain("No verified trial checkpoint");
     expect(text).not.toContain("0.000 s");
   }

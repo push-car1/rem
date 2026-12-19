@@ -6,6 +6,22 @@ import { roles } from "./trial-recovery.ts";
 
 export const title = "REM — While You Were Sleeping";
 export const tagline = "Your code dreamed. Here is what it learned.";
+// Project history, not findings from the local controller or a live status check.
+export const releaseContext = {
+  title: "Release context · Outside trial totals",
+  notes: [
+    [
+      "Development case · UTC midnight rollover",
+      "In supervised Tirion-assisted functional testing, a synthetic trial exposed a display defect in REM. The timeline appeared to run backwards at midnight. The test failed before the fix and passed after it: stages now show dates across midnight and keep compact times on the same day.",
+    ],
+    [
+      "Live provider connectivity · UNCERTAIN",
+      "A separate supervised request reached the provider (HTTP 200). Completion and usage were not verified. The reservation remains in place. Do not retry.",
+    ],
+  ],
+  scope:
+    "Autonomous overnight execution is not implemented. These project notes are not Dream Receipts or results from this run.",
+} as const;
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(3)} s`;
 export const duration = (f: Finding) =>
   f.started
@@ -98,7 +114,7 @@ export function summarize({ findings, warnings }: Morning) {
     ],
   ] as const;
   const mode = focus
-    ? "Deterministic Omega workflows · No AI-assisted work in these receipts. Target quality gate not verified. No live HEAD check."
+    ? "Deterministic Omega regression experiments · No AI-assisted work in these receipts. Target quality gate not verified. No live HEAD check."
     : "Execution mode unknown · No verified primary receipt.";
   const resources = focus
     ? `Recorded worker limits: ${focus.flags.filter((s) => /^--(memory|cpus|pids-limit|timeout)=/.test(s)).join(" · ")}. Measured CPU and memory usage not recorded.`
@@ -112,9 +128,11 @@ export function summarize({ findings, warnings }: Morning) {
       caption: step ? summary[i]! : "No verified trial checkpoint.",
     };
   });
-  const events = findings.flatMap((f) =>
-    f.recoveries.map((e) => `${f.kind} · ${e}`),
-  );
+  const events = findings.flatMap((f) => {
+    const label =
+      f.kind === "Recovery proof" ? "Verified Podman recovery" : f.kind;
+    return f.recoveries.map((e) => `${label} · ${e}`);
+  });
   const scope =
     "Primary receipts only. Recovery proofs are listed separately, never counted as additional discoveries or runtime.";
   const candidates = trial
@@ -185,6 +203,12 @@ ${d.events.map((e) => `- ${e}`).join("\n") || "No verified recovery events recor
 ## Discoveries and Dream Receipts
 
 ${d.findings.map(receiptBlock).join("\n\n") || "No verified receipts."}
+
+## ${releaseContext.title}
+
+${releaseContext.scope}
+
+${releaseContext.notes.map(([heading, text]) => `### ${heading}\n\n${text}`).join("\n\n")}
 `;
 }
 

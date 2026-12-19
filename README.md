@@ -6,6 +6,18 @@
 
 REM reproduces a historical markdownlint-cli regression, tests a related case against a pinned snapshot and a historical repair, and turns verified Dream Receipts into a local Morning Report. The six trial roles are deterministic Omega steps, not model sessions. REM does not scan arbitrary repositories, run scheduled shifts, publish PRs or merge changes.
 
+## What the release demonstrates
+
+| Evidence | What it establishes |
+| --- | --- |
+| Deterministic Omega regression experiments | The recorded trial reproduced one historical fix. **12 of 15 assertions passed**; all three failures were on the historical parent. The fix, pinned snapshot and historical candidate passed. The trial took **36.658 s** and recorded **7 checkpoints**. This was not a new defect in the snapshot. |
+| Verified Podman interruption and recovery | A separate supervised proof stopped after 11 acknowledged experiments. Omega resumed from the checkpoint and ran the remaining four, leaving none outstanding. These are not 15 more primary checks or a second discovery. |
+| Tirion-assisted development and functional testing | Under supervision, Tirion helped reproduce and fix a UTC midnight display defect in REM itself. The [development case](#development-case-utc-midnight-rollover) uses synthetic timestamps, not an Omega experiment or a Dream Receipt. |
+| Live provider connectivity | The separate supervised request reached the provider (HTTP 200). The response was `UNCERTAIN`: completion and usage were not verified. The reservation remains in place. Do not retry. |
+| Autonomous overnight execution | **Not implemented.** The Morning Report summarizes recorded work; it does not start a shift or demonstrate unattended operation. |
+
+These are the release results, not defaults for a new checkout. The Morning Report computes local totals from verified primary receipts only. It lists recovery evidence separately and labels project history outside those totals. The older replay used a different harness and was excluded from the release totals.
+
 ## Install and check
 
 Run from the root of a trusted checkout as a non-root Linux user. Use Node **22.18 or later within 22.x** (tested with 22.23.1), npm and the locked development dependencies. Tests and coverage require `/usr/bin/python3` with SQLite, `/usr/bin/openssl` and `/usr/bin/bwrap` with working unprivileged user and network namespaces and support for disabling nested user namespaces. Do not weaken host protections to make the tests pass.
@@ -120,7 +132,9 @@ Open `.rem/morning.html` directly in a browser or read `.rem/morning.md`. Both v
 
 The command only writes the report pair. It does not start or resume work, run a target, read authorization state, or publish anything. It checks existing controller receipts and saved Podman recovery proofs against local Git inputs, attempt and observation records, and Omega checkpoints. Recovery proofs are shown separately; a repeated fix isn't a second discovery. Pending SQLite writes, incomplete records, missing JSON exports and verification failures are flagged for review. The displayed SHA-256 identifies the compact ledger JSON, not the pretty-printed export. A replay recorded with a different harness is excluded from totals even if its files match the ledger. Preserve it for review against its original harness. Don't delete a journal or retry uncertain work to populate the report. Times are recorded UTC intervals, not evidence of continuous unattended operation. Worker limits aren't measured resource consumption.
 
-### Morning Report regression: UTC midnight
+### Development case: UTC midnight rollover
+
+This supervised, Tirion-assisted functional test covers REM's own Morning Report. It is separate from the deterministic target experiments and the provider request. Its fixture duration, checks and outcome do not contribute to trial totals.
 
 The agent timeline follows checkpoint order. When a trial crosses midnight UTC, each visible start time must include its date and milliseconds. Same-day trials keep the compact clock display.
 
