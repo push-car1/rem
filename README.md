@@ -4,18 +4,36 @@
 
 [MIT license](LICENSE) · [Third-party attribution](THIRD_PARTY_NOTICES.md)
 
-Day 2: local historical replay and integration probes only. Use a trusted checkout of REM, from its root, on Linux with Node 22.18+ (tested with 22.23.1). No prompt that requests coding, inference budget, scheduled shift, PR publication or automatic merge is enabled.
+REM reproduces a historical markdownlint-cli regression, tests a related case against a pinned snapshot and a historical repair, and turns verified Dream Receipts into a local Morning Report. The six trial roles are deterministic Omega steps, not model sessions. REM does not scan arbitrary repositories, run scheduled shifts, publish PRs or merge changes.
+
+## Install and check
+
+Run from the root of a trusted checkout as a non-root Linux user. Use Node **22.18 or later within 22.x** (tested with 22.23.1), npm and the locked development dependencies. Tests and coverage require `/usr/bin/python3` with SQLite, `/usr/bin/openssl` and `/usr/bin/bwrap` with working unprivileged user and network namespaces and support for disabling nested user namespaces. Do not weaken host protections to make the tests pass.
+
+Installation needs npm registry access or a populated cache. The checks below need no provider account, Tirion binary or Podman worker.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 npm run format:check
+npm test
 npm run coverage
 npm run rem -- doctor
+```
+
+`doctor` opens or creates `.rem/controller.sqlite`. Check that `omegaExports` and `sqlite` are `functional`. The executable checks only search `PATH`; they don't test isolation. Blocked inference, publication and SonarCloud are expected. Coverage runs the tests again and writes `coverage/lcov.info`.
+
+## Supervised demonstration (no inference)
+
+- **Existing evidence:** Stop the controller and run `npm run rem -- morning`. Open `.rem/morning.html` and review **Needs Your Attention** before presenting results. Keep the local Git inputs and private receipts in place. A fresh clone contains no run evidence.
+- **Fresh demonstration:** Follow **Offline worker probes** (Tirion optional), **Historical replay** and **Supervised offline trial and recovery**, in that order. Stop on any failed setup step. After the trial exits, generate the Morning Report. Setup downloads the image, repository and pinned dependencies; target execution is offline.
+- **Recovery:** The separate supervised Podman proof below requires its own approval. For a standalone checkpoint demonstration without Podman, use:
+
+```sh
 node src/recovery.ts
 ```
 
-The recovery command deliberately kills **its own child process** after a committed SQLite effect. It resumes a deterministic Omega graph in a fresh process. Look for a single `receive`, a reconciled `verify`, one effect and three checkpoints across two run IDs. Private state lives in `.rem/` (owner only); `coverage/lcov.info` is generated locally. Do not publish the state, raw logs, dependency cache or worker image. A running or uncertain reservation requires reconciliation; do not delete the database to clear a limit.
+The recovery command deliberately kills **its own child process** after a committed SQLite effect. It resumes a deterministic Omega graph in a fresh process. Look for a single `receive`, a reconciled `verify`, one effect and three checkpoints across two run IDs. Private experiment state lives in `.rem/` (owner only). Do not publish the state, raw logs, dependency cache or worker image. A running or uncertain reservation requires reconciliation; do not delete the database to clear a limit.
 
 ## Optional REM authorization (no inference)
 
@@ -25,7 +43,7 @@ The recovery command deliberately kills **its own child process** after a commit
 node src/auth.ts register
 ```
 
-Type `yes` only for a **new** registration. Continue with ChatGPT in the browser, verify the REM app name, personal account and workspace, and review identity, offline access and plan usage consent. The callback is on `127.0.0.1` for up to five minutes. Never paste a code, callback, authorization URL or token into a terminal, issue or transcript. The command doesn't read Tirion accounts, call a model, buy credits or authorize spending. Keep credit usage and reload disabled. Review REM's app limit in [ChatGPT Usage](https://chatgpt.com/settings/usage) before considering a separate inference proof. `AUTHORIZED` means validated identity and granted scopes only, not confirmation of spending controls or current server-side eligibility.
+Use `register` only for a **new** registration. All authorization commands except `status` prompt for `yes`; confirm only the intended operation and account. Continue with ChatGPT in the browser, verify the REM app name, personal account and workspace, and review identity, offline access and plan usage consent. The callback is on `127.0.0.1` for up to five minutes. Never paste a code, callback, authorization URL or token into a terminal, issue or transcript. The command doesn't read Tirion accounts, call a model, buy credits or authorize spending. Keep credit usage and reload disabled. Review REM's app limit in [ChatGPT Usage](https://chatgpt.com/settings/usage) before considering a separate inference proof. `AUTHORIZED` means validated identity and granted scopes only, not confirmation of spending controls or current server-side eligibility.
 
 - `node src/auth.ts status` reports local account numbers and grant states without network requests. Keep track of which number corresponds to each registration.
 - `node src/auth.ts login 1` signs in again to saved account 1, reusing its client and installation ID. `PLAN_DISABLED` requires separate consent; there is no API-key fallback.
@@ -55,31 +73,38 @@ Before unlocking the keyring, REM starts the inference client in a fresh Bubblew
 
 The trusted host controller—not the isolated client—can resolve and dial a single IPv4 address for `api.openai.com:443` after reservation. It rejects local and special-use addresses and bridges one private socketpair, not a listening proxy. Only the isolated HTTPS client receives the access token over a separate inherited pipe, never argv, environment or an experiment worker. The client authenticates `api.openai.com` with TLS and fixes the request path. The namespace restricts network access; it does not inspect encrypted HTTP, sandbox the trusted controller or protect against a compromised host. Keep the checkout, runtime and user session trusted.
 
-**Live command, only with separate approval:**
+**Live command reference only — not a demonstration step.** An existing reservation, including `UNCERTAIN`, blocks this command. Do not retry it. For an unused slot, separate approval and the exact phrase shown in the terminal are required. `yes` stops before credential lookup, reservation or dispatch.
 
 ```sh
 node src/subscription-proof.ts --supervised 1
 ```
 
-The command reads account 1 through a read-only connection using the desktop keyring. It refuses incomplete, expired or near-expiry grants without renewal. The only network operation is one [streamed Responses POST](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) to `https://api.openai.com/v1/responses` with that OAuth access token, `store: false` and `stream: true`. It uses the guide's fixed `gpt-6.2-sol` example, without a catalog request or model fallback. If unavailable for this account, stop. No API key, alternate route, tools, repository input or automatic retries. The synthetic task classifies an array-bound regression; only the expected classification with a matching `response.completed` and complete stream passes.
+The command reads account 1 through a read-only connection using the desktop keyring. It refuses incomplete, expired or near-expiry grants without renewal. The only provider request allowed is one [streamed Responses POST](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) to `https://api.openai.com/v1/responses` with that OAuth access token, `store: false` and `stream: true`. It uses the guide's fixed `gpt-6.2-sol` example, without a catalog request or model fallback. If unavailable for this account, stop. No API key, alternate route, tools, repository input or automatic retries. The synthetic task classifies an array-bound regression; only the expected classification with a matching `response.completed` and complete stream passes.
 
 The deadline is 60 seconds from confirmation, including credential lookup. REM caps the response body at 65,536 bytes and streamed answer at 32 bytes, locally aborting on overflow. [Preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) prohibit `max_output_tokens`; local cancellation is **not** a server-side generation cap. No model output is printed or stored.
 
-REM exclusively creates `~/.rem-chatgpt/phase3/` and commits the one-request reservation and zero-spend policy to `controller.sqlite` there **before dispatch**, separate from authorization, simulations and Dream Receipts. The terminal record and console output include whether dispatch was attempted, the HTTP status if known, a sanitized outcome and aggregate token counts if reported. `usage: null` means unknown, not free. Token counts are not a credit or billing receipt.
+REM exclusively creates `~/.rem-chatgpt/phase3/` and commits the one-request reservation and zero-spend policy to `controller.sqlite` there **before dispatch**, separate from authorization, simulations and Dream Receipts. The terminal record and console output include whether dispatch was attempted, the HTTP status if known, a sanitized outcome and aggregate token counts if reported. `dispatchAttempted` is not proof of provider receipt or completion. `usage: null` means unknown, not free. Token counts are not a credit or billing receipt.
 
 Any existing `phase3/` blocks another run, even after denial, allowance exhaustion, timeout, a lost connection or interruption before SQLite initialization. A crash can leave no terminal record. **Never retry, delete or reset the directory or ledger.** Preserve them, check ChatGPT Usage and reconcile independently. Neither a successful proof nor sign-in enables general inference or publication.
 
 ## Offline worker probes
 
-Use rootless Podman with cgroups v2. Pre-pull the Node image once; the probes never pull it themselves. Do not substitute a host process if isolation is unavailable.
+Use `/usr/bin/podman` rootless with cgroups v2. Pre-pull the Node image once as the same user; the probes never pull it themselves. Do not substitute a host process if isolation is unavailable.
 
 ```sh
 podman pull docker.io/library/node@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3
 node src/probe.ts
+```
+
+Require `PASS` for both `experiment` and `coding`. The coding probe checks isolation, not model access.
+
+**Optional Tirion integration probe:**
+
+```sh
 node src/tirion.ts /absolute/path/to/trusted/tirion
 ```
 
-The last command copies only the Linux ELF binary to a local image. Use the actual executable, not a shell launcher. It checks the storage JSON, the expected rejection of interactive-only `/status` over stdin, and timeout and cancellation while waiting for EOF. Expected failures are not coding successes. The provider is unreachable by design. No host workspace or credentials are mounted.
+Replace the placeholder with the canonical path to the trusted Linux ELF executable, not a symlink or shell launcher. It must be owned by you or root and not writable by group or others. The command copies only that binary to a local image. It checks the storage JSON, the expected rejection of interactive-only `/status` over stdin, and timeout and cancellation while waiting for EOF. Expected failures are not coding successes. The provider is unreachable by design. No host workspace or credentials are mounted.
 
 ## REM — While You Were Sleeping
 
@@ -93,15 +118,15 @@ npm run rem -- morning
 
 Open `.rem/morning.html` directly in a browser or read `.rem/morning.md`. Both views use the same snapshot. Expand a Dream Receipt to compare assertions with CLI exit codes and recorded checkpoint times. **Print report** includes the evidence. **Read briefing** is optional and only appears when the browser offers an on-device English voice. The dashboard needs no server, CDN, provider or external script. Keep the files private and retain their relative paths for the local JSON links.
 
-The command only writes the report pair. It does not start or resume work, run a target, read authorization state, or publish anything. It checks existing controller receipts and saved Podman recovery proofs against local Git inputs, attempt and observation records, and Omega checkpoints. Recovery proofs are shown separately; a repeated fix isn't a second discovery. Pending SQLite writes, incomplete records, missing exports and verification failures are flagged for review. Don't delete a journal or retry uncertain work to populate the report. Times are recorded UTC intervals, not evidence of continuous unattended operation. Worker limits aren't measured resource consumption.
+The command only writes the report pair. It does not start or resume work, run a target, read authorization state, or publish anything. It checks existing controller receipts and saved Podman recovery proofs against local Git inputs, attempt and observation records, and Omega checkpoints. Recovery proofs are shown separately; a repeated fix isn't a second discovery. Pending SQLite writes, incomplete records, missing JSON exports and verification failures are flagged for review. The displayed SHA-256 identifies the compact ledger JSON, not the pretty-printed export. A replay recorded with a different harness is excluded from totals even if its files match the ledger. Preserve it for review against its original harness. Don't delete a journal or retry uncertain work to populate the report. Times are recorded UTC intervals, not evidence of continuous unattended operation. Worker limits aren't measured resource consumption.
 
 ## Historical replay: markdownlint-cli #689
 
-External study target: [markdownlint-cli](https://github.com/igorshubovych/markdownlint-cli), MIT, copyright (c) 2016–2020 Igor Shubovych. Keep its license with any copies. The probe reads fixed commit `5606033542fff4f91cedad1542c33ce02bd12fbf` from a separate bare repository. For a fresh workspace, after `doctor`:
+External study target: [markdownlint-cli](https://github.com/igorshubovych/markdownlint-cli), MIT, copyright (c) 2016–2020 Igor Shubovych. Keep its license with any copies. The probe reads fixed commit `5606033542fff4f91cedad1542c33ce02bd12fbf` from a separate bare repository. Use `/usr/bin/git` for the replay, trial and report verification. In a fresh workspace only, after `doctor` and the Podman isolation checks, run these commands one at a time. Stop on error; the redirects are for initial setup, not overwriting existing archives.
 
 ```sh
 env -i PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null -c fetch.fsckObjects=true clone --bare --single-branch --no-tags https://github.com/igorshubovych/markdownlint-cli .rem/markdownlint.git
-node src/baseline.ts fetch > .rem/baseline.json
+(umask 077 && set -C && node src/baseline.ts fetch > .rem/baseline.json)
 node src/baseline.ts check
 npm run rem -- replay
 ```
@@ -110,13 +135,24 @@ npm run rem -- replay
 
 `replay` runs the deterministic Omega Archivist → Experimenter workflow. The Archivist verifies the fix's parent `bcd2150442b2e9724a6d4bfa646686867a916f6e`, the change scope, upstream test and identical input fixture and lock. The Experimenter runs the regression assertion twice per revision in separate offline containers. This replays the upstream CLI behavior, not the entire AVA suite. The expected failure is exit 1 **with both** a missing-configuration diagnostic and lint errors, followed by exit 4 with only the configuration diagnostic on the fix. A container failure does not count as a product failure.
 
-The first successful workflow persists its fingerprint, trials, checkpoint hashes and Dream Receipt in `.rem/controller.sqlite` and exports `.rem/dream-<fingerprint>.{md,json}`. Running `replay` again retrieves the original receipt without repeating the experiments. For independent reproduction use a fresh trusted REM checkout and the setup above, not deletion of an existing ledger. A historical reproduction is not a new discovery or a REM-authored repair.
+Look for `HISTORICAL_REPRODUCED` and exit 0. A completed workflow persists its fingerprint, trials, checkpoint hashes and Dream Receipt in `.rem/controller.sqlite` and exports `.rem/dream-<fingerprint>.{md,json}`. Even `INCONCLUSIVE` is saved and exits nonzero. Running `replay` again retrieves the original receipt without repeating the experiments. For independent reproduction use a fresh trusted REM checkout and the setup above, not deletion of an existing ledger. A historical reproduction is not a new discovery or a REM-authored repair.
 
 `src/oauth-proof.ts` is a **non-executable specification** for the existing ChatGPT OAuth profile only. Neither replay nor the tests launch it. Provider-side credit prevention, verified provider-only network and credential isolation, and explicit approval are still required.
 
 ## Supervised offline trial and recovery
 
-`npm run rem -- trial` runs one pinned Archivist → Dreamer → Experimenter → Healer → Guardian → Narrator workflow. It requires the replay prerequisites above and the matching `.rem/snapshot.json` archive (on initial setup only: `node src/baseline.ts fetch-snapshot > .rem/snapshot.json`). The candidate is a disclosed adaptation of the historical fix, not model output. A preventive result does not establish a new defect or verify a target quality gate. Review the private `dream-<fingerprint>.{json,md,test.mjs}` artifacts; never execute the generated test on the host.
+After replay setup, verify the bare repository includes snapshot `4433973f39407f4e8b5dbead4108f982265c5d01`. Fetch its archive **only on initial setup**. Stop if the commit is missing or the fetch fails.
+
+```sh
+/usr/bin/git --git-dir=.rem/markdownlint.git cat-file -e '4433973f39407f4e8b5dbead4108f982265c5d01^{commit}'
+(umask 077 && set -C && node src/baseline.ts fetch-snapshot > .rem/snapshot.json)
+```
+
+```sh
+npm run rem -- trial
+```
+
+The Archivist → Dreamer → Experimenter → Healer → Guardian → Narrator workflow pairs malformed YAML with a file containing lint errors. Check `cached` and `decision`, not just the exit code. `PREVENTIVE_REGRESSION` means the historical parent failed while the fix, pinned snapshot and historical candidate passed. `REPRODUCIBLE_SNAPSHOT_FAILURE` also exits zero but requires investigation; it is not proof of a novel defect. The candidate is a disclosed adaptation of the historical fix, not model output. A preventive result does not establish a new defect or verify a target quality gate. Review the private `dream-<fingerprint>.{json,md,test.mjs}` artifacts; never execute the generated test on the host.
 
 After an interruption, first confirm the old controller and workers have stopped. **Do not retry a running or uncertain reservation**; it requires independent reconciliation. If the ledger is clear and the original 180-second trial deadline has not expired, the same supervised `trial` command restores the last committed Omega checkpoint. It rechecks the pinned inputs and saved evidence, skips completed experiments, and keeps the original shift and checkpoint IDs across run IDs. A finished receipt is returned from cache, not executed again. Incompatible, damaged or expired partial trials are not reset automatically. Do not delete the ledger or change deadlines to force recovery. The standalone `src/recovery.ts` proof does not repair a trial.
 
@@ -124,13 +160,13 @@ After an interruption, first confirm the old controller and workers have stopped
 
 ## Supervised Podman recovery proof (opt-in, separate from `rem trial`)
 
-Only after explicit approval, from the reviewed REM checkout root, run **once**:
+Complete the ordinary trial first. The supervisor requires the production trial table and existing Dream Receipt files; `doctor` alone is insufficient. Check all prerequisites below before running **once** from the reviewed checkout root with separate explicit approval:
 
 ```sh
 node src/podman-proof.ts --supervised
 ```
 
-- Use Linux, non-root Node 22.18+ without preload flags, the installed locked dependencies, `/usr/bin/git`, `/usr/bin/python3` with SQLite (immutable production preflight), and `/usr/bin/podman` rootless with cgroups v2. No downloads, logins or credentials are needed. The exact image above must already be local. Do not substitute a host worker.
+- Use Linux, non-root Node 22.18–22.x without Node flags, the installed locked dependencies, `/usr/bin/git`, `/usr/bin/python3` with SQLite (immutable production preflight), and `/usr/bin/podman` rootless with cgroups v2. No downloads, logins or credentials are needed. The exact image above must already be local. Do not substitute a host worker.
 - Use an idle, dedicated Podman store with no containers, no other activity, and readable `file` or `journald` events. The proof requires full container IDs, image identity and nanosecond start timestamps. Leave the production controller stopped and its owner-only `.rem/` quiescent, with no SQLite sidecars, pending trials or unresolved reservations. Keep the clock stable.
 - The approved bare repository must contain the pinned objects, with independent pack or loose files, no alternates or links. Both verified offline archives must already exist. Allow space for another private copy. The proof copies only Git object data and the shallow boundary, not repository configuration, hooks, credentials, the production ledger or receipts. It pins the copy's HEAD to the reviewed snapshot.
 

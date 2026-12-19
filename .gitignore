@@ -2,6 +2,7 @@ node_modules/
 dist/
 coverage/
 .rem/
+.rem-chatgpt/
 .scannerwork/
 .env*
 *.sqlite*
@@ -19,5 +20,9 @@ coverage/
 credentials.json
 auth.json
 baseline.json
+snapshot.json
 dream-*.json
 dream-*.md
+dream-*.test.mjs
+morning.html
+morning.md
