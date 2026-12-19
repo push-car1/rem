@@ -122,6 +122,41 @@ test("both reports isolate recovery reruns from counts, durations and six-stage 
   );
 });
 
+test("the visible UTC timeline preserves stage order and dates across midnight", () => {
+  const start = Date.parse("2026-12-31T23:59:55.125Z");
+  const stamp = (seconds: number) =>
+    new Date(start + seconds * 1000).toISOString();
+  const trial: Finding = {
+    ...mockTrial,
+    started: stamp(0),
+    ended: stamp(12),
+    stages: mockTrial.stages.map((stage, i) => ({
+      ...stage,
+      started: stamp(2 * i),
+      ended: stamp(2 * i + 1),
+    })),
+  };
+  const digest = summarize({ findings: [trial], warnings: [] });
+  const times = (html: string) =>
+    Array.from(
+      html.matchAll(/<time datetime="([^"]+)">([^<]+)<\/time>/g),
+      ([, iso, label]) => [iso, label],
+    );
+  const text = markdown(digest);
+  for (const stage of trial.stages) expect(text).toContain(stage.started);
+  expect(text).toContain("12.000 s");
+  expect(times(dashboard(digest))).toEqual([
+    [stamp(0), "2026-12-31 23:59:55.125"],
+    [stamp(2), "2026-12-31 23:59:57.125"],
+    [stamp(4), "2026-12-31 23:59:59.125"],
+    [stamp(6), "2027-01-01 00:00:01.125"],
+    [stamp(8), "2027-01-01 00:00:03.125"],
+    [stamp(10), "2027-01-01 00:00:05.125"],
+  ]);
+  const sameDay = summarize({ findings: [mockTrial], warnings: [] });
+  expect(times(dashboard(sameDay))[0]).toEqual([at(0), "03:04:00.000"]);
+});
+
 test("inconclusive tests and rejected candidates require attention, not a new discovery", () => {
   const digest = summarize({
     findings: [

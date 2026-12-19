@@ -120,6 +120,14 @@ Open `.rem/morning.html` directly in a browser or read `.rem/morning.md`. Both v
 
 The command only writes the report pair. It does not start or resume work, run a target, read authorization state, or publish anything. It checks existing controller receipts and saved Podman recovery proofs against local Git inputs, attempt and observation records, and Omega checkpoints. Recovery proofs are shown separately; a repeated fix isn't a second discovery. Pending SQLite writes, incomplete records, missing JSON exports and verification failures are flagged for review. The displayed SHA-256 identifies the compact ledger JSON, not the pretty-printed export. A replay recorded with a different harness is excluded from totals even if its files match the ledger. Preserve it for review against its original harness. Don't delete a journal or retry uncertain work to populate the report. Times are recorded UTC intervals, not evidence of continuous unattended operation. Worker limits aren't measured resource consumption.
 
+### Morning Report regression: UTC midnight
+
+The agent timeline follows checkpoint order. When a trial crosses midnight UTC, each visible start time must include its date and milliseconds. Same-day trials keep the compact clock display.
+
+In the synthetic 12-second case in [test/morning.test.ts](test/morning.test.ts), the HTML timeline showed `23:59:59.125` followed by `00:00:01.125` under the report's end date. The order was correct, but the missing dates made time appear to run backwards. The test failed before the fix and passed with `2026-12-31 23:59:59.125` followed by `2027-01-01 00:00:01.125`. It checks all six visible labels and their ISO timestamps, the Markdown timestamps and runtime, and the same-day display.
+
+Run just this case with `npm test -- test/morning.test.ts -t 'visible UTC timeline'`. It renders synthetic data in memory, not saved Dream Receipts.
+
 ## Historical replay: markdownlint-cli #689
 
 External study target: [markdownlint-cli](https://github.com/igorshubovych/markdownlint-cli), MIT, copyright (c) 2016–2020 Igor Shubovych. Keep its license with any copies. The probe reads fixed commit `5606033542fff4f91cedad1542c33ce02bd12fbf` from a separate bare repository. Use `/usr/bin/git` for the replay, trial and report verification. In a fresh workspace only, after `doctor` and the Podman isolation checks, run these commands one at a time. Stop on error; the redirects are for initial setup, not overwriting existing archives.

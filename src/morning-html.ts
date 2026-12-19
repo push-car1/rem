@@ -94,6 +94,11 @@ function record(f: Finding) {
 }
 export function dashboard(d: Digest) {
   const hash = Buffer.from(sha256(behavior), "hex").toString("base64");
+  const spansMidnight =
+    d.trial?.started &&
+    d.trial.started.slice(0, 10) !== d.trial.ended.slice(0, 10);
+  const stageTime = (iso: string) =>
+    spansMidnight ? iso.slice(0, 23).replace("T", " ") : iso.slice(11, 23);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'; connect-src 'none'">
@@ -107,7 +112,7 @@ export function dashboard(d: Digest) {
 <p class="note">${escape(d.scope)}</p>
 <aside class="attention"><h2>Needs Your Attention</h2><ul>${d.attention.map((a) => `<li>${escape(a)}</li>`).join("")}</ul></aside></section>
 <section class="sheet"><p class="kicker">01 / The night in six panels</p><div class="section-title"><h2>Agent timeline</h2><span class="note">Trial stages · Start times in UTC</span></div>
-<ol class="timeline">${d.panels.map(({ role, step }) => `<li class="${step ? "" : "missing"}"><b>${role}</b>${step ? `<time datetime="${escape(step.started)}">${escape(step.started.slice(11, 23))}</time>` : "<small>Missing</small>"}</li>`).join("")}</ol>
+<ol class="timeline">${d.panels.map(({ role, step }) => `<li class="${step ? "" : "missing"}"><b>${role}</b>${step ? `<time datetime="${escape(step.started)}">${escape(stageTime(step.started))}</time>` : "<small>Missing</small>"}</li>`).join("")}</ol>
 <div class="strip">${d.panels.map(({ role, step, caption }, i) => `<figure class="panel"><div class="art" style="--tone:${colors[i]}"><span class="phase">0${i + 1}</span>${illustration(i)}</div><figcaption><h3>${role}<small>${step ? agentTime(step) : "Not recorded"}</small></h3><p>${escape(caption)}</p></figcaption></figure>`).join("")}</div></section>
 <section><p class="kicker">02 / Decision log</p><h2>Discoveries &amp; outcomes</h2>
 <div class="duo"><article class="box"><h3>Candidate review &amp; rejections</h3><p>${escape(d.candidates)}</p></article><article class="box"><h3>Recovery events</h3>${d.events.map((e) => `<p>${escape(e)}</p>`).join("") || "<p>No verified recovery events recorded.</p>"}</article></div>
