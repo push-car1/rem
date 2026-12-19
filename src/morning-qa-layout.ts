@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { createQaDirectory } from "./morning-qa-storage.ts";
+import { directory } from "./paths.ts";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -33,10 +35,11 @@ export function measureLayout(html: string) {
     "/usr/bin/google-chrome",
   ].find(existsSync);
   if (!browser) throw new Error("No local Chromium or Chrome installed");
-  const root = mkdtempSync("/tmp/rem-qa-layout-");
+  const root = createQaDirectory("layout");
   try {
+    const profile = directory(join(root, "profile"), true);
     const page = join(root, "index.html");
-    writeFileSync(page, layoutPage(html), { mode: 0o600 });
+    writeFileSync(page, layoutPage(html), { flag: "wx", mode: 0o600 });
     const result = spawnSync(
       browser,
       [
@@ -48,7 +51,7 @@ export function measureLayout(html: string) {
         "--disable-component-update",
         "--disable-sync",
         "--host-resolver-rules=MAP * ~NOTFOUND",
-        `--user-data-dir=${join(root, "profile")}`,
+        `--user-data-dir=${profile}`,
         pathToFileURL(page).href,
       ],
       {

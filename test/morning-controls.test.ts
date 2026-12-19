@@ -1,8 +1,41 @@
-import { runInNewContext } from "node:vm";
 import { expect, test, vi } from "vitest";
-import { behavior } from "../src/morning-controls.ts";
+import {
+  behavior,
+  bindAgents,
+  bindFilters,
+  bindPage,
+  bindAudio,
+} from "../src/morning-controls.ts";
 
-// Exercise the static inline script with local controls only, no browser services.
+test("the offline script embeds the same directly callable control handlers", () => {
+  for (const bind of [bindAgents, bindFilters, bindPage, bindAudio]) {
+    expect(behavior).toContain(`(${bind.toString()})`);
+  }
+});
+
+test("changing receipt retains the current filters and clearing restores only its own rows", () => {
+  const rows = ["0", "1", "1"].map((source, i) => ({
+    dataset: { source, verdict: i === 2 ? "PASS" : "FAIL" },
+    textContent: "Malformed",
+    hidden: false,
+  }));
+  const source = { value: "0", onchange: vi.fn() };
+  const query = { value: " malformed ", oninput: vi.fn(), focus: vi.fn() };
+  const verdict = { value: "FAIL" };
+  const clear = { onclick: vi.fn() };
+  const matches = { textContent: "" };
+  bindFilters({ rows, source, verdict, query, clear, matches });
+  expect(rows.map((r) => r.hidden)).toEqual([false, true, true]);
+  source.value = "1";
+  source.onchange();
+  expect(rows.map((r) => r.hidden)).toEqual([true, false, true]);
+  expect(matches.textContent).toBe("1 check shown");
+  clear.onclick();
+  expect(rows.map((r) => r.hidden)).toEqual([true, false, false]);
+  expect(query.focus).toHaveBeenCalledOnce();
+});
+
+// Exercise handlers with local controls only, no browser services.
 function consoleFixture() {
   const button = () => ({
     hidden: true,
@@ -35,21 +68,18 @@ function consoleFixture() {
   class SpeechSynthesisUtterance {
     constructor(readonly text: string) {}
   }
-  runInNewContext(behavior, {
-    document: {
-      getElementById: (id: keyof typeof controls) => controls[id],
-      querySelectorAll: (selector: string) =>
-        selector === "details:not([open])"
-          ? details.filter((d) => !d.open)
-          : [],
-    },
-    window: {
-      addEventListener: listen,
-      speechSynthesis: synth,
-      SpeechSynthesisUtterance,
-    },
+  const document = {
+    getElementById: (id: keyof typeof controls) => controls[id],
+    querySelectorAll: (selector: string) =>
+      selector === "details:not([open])" ? details.filter((d) => !d.open) : [],
+  } as unknown as Document;
+  const window = {
+    addEventListener: listen,
+    speechSynthesis: synth,
     SpeechSynthesisUtterance,
-  });
+  } as unknown as Window & typeof globalThis;
+  bindPage(document, window);
+  bindAudio(document, window);
   return { controls, events, details, synth, remote };
 }
 

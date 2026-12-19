@@ -1,5 +1,4 @@
-import { runInNewContext } from "node:vm";
-import { behavior } from "./morning-controls.ts";
+import { bindAgents, bindFilters } from "./morning-controls.ts";
 import { syntheticTrial } from "./morning-fixture.ts";
 import { dashboard } from "./morning-html.ts";
 import { duration, markdown, seconds, summarize } from "./morning.ts";
@@ -48,8 +47,7 @@ function calendar(
   };
 }
 
-// Exercise the real inline event handlers, as in morning-controls.test.ts.
-// No browser services or receipt reader are available in this small DOM fixture.
+// Call the same handlers used by the report, with synthetic controls only.
 function controls() {
   const rows = fixtures.trial.checks.map((c) => ({
     textContent: c.name,
@@ -80,27 +78,9 @@ function controls() {
   const verdict = { value: "", onchange: () => {} };
   const clear = { onclick: () => {} };
   const matches = { textContent: "" };
-  const elements: Record<string, object> = {
-    theme: {},
-    print: {},
-    results: {},
-    source: { value: "0" },
-    query,
-    verdict,
-    clear,
-    matches,
-  };
-  panels.forEach((panel, i) => {
-    elements[`panel-${i}`] = panel;
-  });
-  runInNewContext(behavior, {
-    window: { addEventListener() {} },
-    document: {
-      getElementById: (id: string) => elements[id],
-      querySelectorAll: (s: string) =>
-        s === ".agent" ? agents : s === "#results tbody tr" ? rows : [],
-    },
-  });
+  const byId = new Map(panels.map((panel, i) => [`panel-${i}`, panel]));
+  bindAgents(agents, (id) => byId.get(id)!);
+  bindFilters({ rows, source: { value: "0" }, query, verdict, clear, matches });
   return {
     rows,
     query,

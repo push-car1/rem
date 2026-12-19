@@ -4,10 +4,12 @@ import {
 } from "@future-agi/omega-core/workflow";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checks, fixtures, type Check } from "./morning-qa-cases.ts";
+import { createQaDirectory } from "./morning-qa-storage.ts";
+import { directory } from "./paths.ts";
 
 const now = () => new Date().toISOString();
 const digest = (value: object) =>
@@ -52,6 +54,7 @@ export async function runChecks(
   const ids = cases.map((c) => c.id);
   if (!ids.length || new Set(ids).size !== ids.length)
     throw new Error("Missing or duplicate QA cases");
+  const output = directory(root, true);
   const graph: AgentWorkflow = {
     id: "rem-morning-qa",
     name: "Morning Report functional QA",
@@ -68,13 +71,13 @@ export async function runChecks(
     started: now(),
   };
   const create = (name: string, text: string) =>
-    writeFileSync(join(root, name), text, {
+    writeFileSync(join(output, name), text, {
       flag: "wx",
       mode: 0o600,
       flush: true,
     });
   const append = (name: string, row: object) =>
-    appendFileSync(join(root, name), JSON.stringify(row) + "\n", {
+    appendFileSync(join(output, name), JSON.stringify(row) + "\n", {
       flush: true,
     });
   create(
@@ -197,7 +200,7 @@ if (
       env: { PATH: "/usr/bin:/bin" },
     },
   ).trim();
-  const root = mkdtempSync("/tmp/rem-functional-qa-");
+  const root = createQaDirectory("run");
   console.log(`Synthetic QA output: ${root}`);
   const passed = await runChecks(root, checks, fixtures, revision);
   console.log(join(root, "summary.md"));

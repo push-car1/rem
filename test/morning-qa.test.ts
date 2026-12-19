@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -120,6 +121,16 @@ test("Omega links real checkpoints to fresh observations including failures and 
   expect(read("summary.md")).toContain("1 passed · 1 failed · 1 inconclusive");
 });
 
+test("the runner rejects a shared output directory before writing evidence", async () => {
+  chmodSync(root, 0o750);
+  const check = { id: "single", expected: "ok", observe: vi.fn(() => "ok") };
+  await expect(runChecks(root, [check], {}, "unit")).rejects.toThrow(
+    "owner-only",
+  );
+  expect(check.observe).not.toHaveBeenCalled();
+  expect(readdirSync(root)).toEqual([]);
+});
+
 test("a completed unit check cannot be replayed into the same directory", async () => {
   const check = { id: "single", expected: "ok", observe: vi.fn(() => "ok") };
   await expect(runChecks(root, [check, check], {}, "unit")).rejects.toThrow(
@@ -128,6 +139,18 @@ test("a completed unit check cannot be replayed into the same directory", async 
   expect(await runChecks(root, [check], {}, "unit")).toBe(true);
   await expect(runChecks(root, [check], {}, "unit")).rejects.toThrow("EEXIST");
   expect(check.observe).toHaveBeenCalledOnce();
+});
+
+test("the seven supervised QA checks stay distinct and in checkpoint order", () => {
+  expect(checks.map((c) => c.id)).toEqual([
+    "formatting",
+    "yearEnd",
+    "leapDay",
+    "proofOrder",
+    "filtering",
+    "keyboard",
+    "responsive",
+  ]);
 });
 
 test("synthetic controls exercise the console's actual filter and key handlers without browser services", () => {
