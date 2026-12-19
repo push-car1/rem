@@ -122,6 +122,44 @@ test("both reports isolate recovery reruns from counts, durations and six-stage 
   );
 });
 
+test("Dream Console only compares primary revisions and scopes filters to a receipt", () => {
+  const proof: Finding = {
+    ...mockTrial,
+    kind: "Recovery proof",
+    hash: "d".repeat(64),
+    checks: [{ ...mockTrial.checks[0]!, name: "parent-proof-only" }],
+    recoveries: ["Recovered fixture"],
+  };
+  const html = dashboard(
+    summarize({ findings: [mockTrial, proof], warnings: [] }),
+  );
+  expect(html).toContain("REM Dream Console");
+  expect(html).toContain("prefers-reduced-motion:reduce");
+  expect(html.match(/aria-controls="panel-\d"/g)).toHaveLength(6);
+  expect(html.match(/class="stage" aria-labelledby="agent-\d"/g)).toHaveLength(
+    6,
+  );
+  const beforeAfter = html
+    .split("Historical comparison")[1]!
+    .split("</section>")[0]!;
+  expect(beforeAfter).toMatch(
+    /Before · Parent[\s\S]+parent-malformed[\s\S]+FAIL/,
+  );
+  expect(beforeAfter).toMatch(
+    /After · Upstream fix[\s\S]+fix-malformed[\s\S]+PASS/,
+  );
+  expect(beforeAfter).not.toMatch(/proof-only|candidate-clean/);
+  expect(html.match(/data-source="0"/g)).toHaveLength(3);
+  expect(html.match(/data-source="1"/g)).toHaveLength(1);
+  expect(html).toContain('stroke-dasharray="' + 200 / 3 + ' 100"');
+  expect(html).toContain("Recovery timeline");
+  expect(html.match(/Checkpoint timeline · UTC/g)).toHaveLength(2);
+  const proofOnly = dashboard(summarize({ findings: [proof], warnings: [] }));
+  expect(proofOnly).not.toMatch(/Historical comparison|class="ring"/);
+  expect(proofOnly).toContain("No verified primary");
+  expect(proofOnly).toContain("Recovered fixture");
+});
+
 test("release notes stay separate from local receipts, checks and recovery evidence", () => {
   const proof: Finding = {
     ...mockTrial,
