@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { Socket } from "node:net";
+import { client } from "../src/subscription-client.ts";
 import { authStore } from "../src/auth-store.ts";
 import { requiredScope } from "../src/oauth.ts";
 import { openState } from "../src/state.ts";
@@ -22,6 +24,9 @@ const fake = vi.hoisted(() => ({
   home: "",
   keyring: vi.fn(),
   https: vi.fn(),
+  isolate: vi.fn(),
+  dial: vi.fn(),
+  close: vi.fn(),
   question: vi.fn(),
 }));
 vi.mock("node:os", async (original) => ({
@@ -33,6 +38,11 @@ vi.mock("node:child_process", () => ({
   spawn: vi.fn(),
 }));
 vi.mock("node:https", () => ({ request: fake.https }));
+vi.mock("node:net", async (original) => ({
+  ...(await original<typeof import("node:net")>()),
+  connect: fake.dial,
+}));
+vi.mock("../src/subscription-boundary.ts", () => ({ isolate: fake.isolate }));
 vi.mock("node:readline/promises", () => ({
   createInterface: () => ({ question: fake.question, close: vi.fn() }),
 }));
@@ -143,6 +153,33 @@ beforeEach(() => {
     return { status: 0, stdout: key };
   });
   fake.question.mockResolvedValue(approval);
+  fake.isolate.mockImplementation(async () => {
+    const channel = new Socket();
+    const { promise, resolve } =
+      Promise.withResolvers<Awaited<ReturnType<typeof client>>>();
+    return {
+      net: "net:[123]",
+      channel,
+      result: promise,
+      authorize(bearer: string, deadline: number) {
+        resolve(client(channel, bearer, () => deadline - Date.now()));
+      },
+      close() {
+        channel.destroy();
+        fake.close();
+      },
+    };
+  });
+  fake.dial.mockImplementation(() => {
+    const peer = Object.assign(new EventEmitter(), {
+      remoteAddress: "1.1.1.1",
+      remotePort: 443,
+      pipe: () => ({ pipe: vi.fn() }),
+      destroy: vi.fn(),
+    });
+    queueMicrotask(() => peer.emit("connect"));
+    return peer;
+  });
   reply(200, success);
 });
 afterEach(() => {
@@ -202,6 +239,7 @@ test("only exact supervised approval on a trusted terminal may open the store", 
   expect((await run(args, false)).code).toBe(1);
   expect((await run(args, true, { NODE_DEBUG: "http" })).code).toBe(1);
   expect(fake.question).not.toHaveBeenCalled();
+  expect(fake.isolate).not.toHaveBeenCalled();
   fake.question.mockResolvedValueOnce("yes");
   expect((await run()).code).toBe(1);
   expect(fake.keyring).not.toHaveBeenCalled();
@@ -221,6 +259,44 @@ test.each([
     expect((await run()).code).toBe(1);
     expect(fake.https).not.toHaveBeenCalled();
     expect(existsSync(proofRoot())).toBe(false);
+  },
+);
+
+test("unavailable network isolation stops before the keyring, reservation and DNS", async () => {
+  account();
+  fake.isolate.mockRejectedValueOnce(new Error("private-isolation-detail"));
+  const result = await run();
+  expect(result.output).toContain("isolation unavailable");
+  expect(result.code).toBe(1);
+  expect(result.output).not.toContain("private-");
+  expect(fake.keyring).not.toHaveBeenCalled();
+  expect(fake.dial).not.toHaveBeenCalled();
+  expect(fake.https).not.toHaveBeenCalled();
+  expect(existsSync(proofRoot())).toBe(false);
+});
+
+test.each(["127.0.0.1", "169.254.169.254", "10.1.2.3", "wrong port", "error"])(
+  "relay failure %s never releases the bearer and consumes the slot",
+  async (target) => {
+    account();
+    fake.dial.mockImplementationOnce(() => {
+      const peer = Object.assign(new EventEmitter(), {
+        remoteAddress: target === "wrong port" ? "1.1.1.1" : target,
+        remotePort: target === "wrong port" ? 8080 : 443,
+        destroy: vi.fn(),
+      });
+      queueMicrotask(() => peer.emit(target === "error" ? "error" : "connect"));
+      return peer;
+    });
+    expect((await run()).code).toBe(1);
+    expect(fake.close).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(row().evidence))).toMatchObject({
+      outcome: "UNCERTAIN",
+      dispatchAttempted: false,
+    });
+    expect((await run()).code).toBe(1);
+    expect(fake.dial).toHaveBeenCalledOnce();
+    expect(fake.https).not.toHaveBeenCalled();
   },
 );
 
@@ -255,12 +331,31 @@ test("one authorized request uses only the sealed access credential; reservation
   expect(fake.keyring.mock.calls.map(([, options]) => options[0])).toEqual([
     "lookup",
   ]);
+  expect(fake.dial).toHaveBeenCalledTimes(1);
+  expect(fake.dial.mock.calls[0]![0]).toMatchObject({
+    host: "api.openai.com",
+    port: 443,
+    family: 4,
+    autoSelectFamily: false,
+  });
+  const blocked = fake.dial.mock.calls[0]![0].blockList;
+  for (const ip of [
+    "127.0.0.1",
+    "10.0.0.1",
+    "169.254.169.254",
+    "192.168.1.1",
+    "172.17.0.1",
+    "224.0.0.1",
+  ])
+    expect(blocked.check(ip)).toBe(true);
   expect(fake.https.mock.calls[0]![0]).toMatchObject({
     hostname: "api.openai.com",
     path: "/v1/responses",
     port: 443,
     method: "POST",
-    agent: false,
+    servername: "api.openai.com",
+    createConnection: expect.any(Function),
+    minVersion: "TLSv1.2",
     rejectUnauthorized: true,
     headers: { Authorization: "Bearer private-access" },
   });

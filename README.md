@@ -41,7 +41,21 @@ Use a trusted user session without debugging, preload flags or concurrent author
 
 ## Phase 3 — one supervised subscription proof
 
-**Not part of authorization, a worker, a trial or an unattended run.** Only after separate approval, from a private trusted Linux terminal with no concurrent authorization actions, verify account 1 is current and, in [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage), that REM has plan access and the intended limit, **credit use is disabled** and **automatic reload is off**. A configured app limit alone is insufficient. Independently verify provider-only egress and credential isolation; the fixed HTTPS destination is not an OS-level network sandbox. If any control is unclear, stop. The documented transport has no per-request credit switch or billing attestation; REM requires the operator to confirm these settings and authorize the single request interactively. A pass does not certify actual charges.
+**Not part of authorization, a worker, a trial or an unattended run.** Only after separate approval, from a private trusted Linux terminal with no concurrent authorization actions, verify account 1 is current and, in [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage), that REM has plan access and the intended limit, **credit use is disabled** and **automatic reload is off**. A configured app limit alone is insufficient. Check isolation as described below. If any control is unclear, stop. The documented transport has no per-request credit switch or billing attestation; REM requires the operator to confirm these settings and authorize the single request interactively. A pass does not certify actual charges.
+
+**Offline isolation check (no account, provider connection or reservation):**
+
+```sh
+npm test -- test/subscription-boundary.test.ts test/subscription-tls.test.ts --reporter=verbose
+```
+
+Require the **real rootless namespace** test to pass on the intended host. If the report instead shows **an unavailable kernel boundary**, only the refusal path was tested: **do not run the proof**. The TLS tests use disposable in-memory fixtures and the host's `/usr/bin/openssl`. The live command requires rootless `/usr/bin/bwrap` with user and network namespaces, nested user namespaces disabled, and Node 22 under `/usr`. No firewall changes or Podman worker changes are needed.
+
+Before unlocking the keyring, REM starts the inference client in a fresh Bubblewrap network namespace with no external interface, no capabilities, a cleared environment, read-only runtime and selected modules, and no host home or keyring mounts. It compares Bubblewrap's kernel namespace ID with the client's `/proc` report and the controller's namespace. The client requires loopback only and `ENETUNREACH` for a documentation address. Setup failure stops before authorization lookup, reservation or provider DNS. There is no unconfined fallback.
+
+The trusted host controller—not the isolated client—can resolve and dial a single IPv4 address for `api.openai.com:443` after reservation. It rejects local and special-use addresses and bridges one private socketpair, not a listening proxy. Only the isolated HTTPS client receives the access token over a separate inherited pipe, never argv, environment or an experiment worker. The client authenticates `api.openai.com` with TLS and fixes the request path. The namespace restricts network access; it does not inspect encrypted HTTP, sandbox the trusted controller or protect against a compromised host. Keep the checkout, runtime and user session trusted.
+
+**Live command, only with separate approval:**
 
 ```sh
 node src/subscription-proof.ts --supervised 1
