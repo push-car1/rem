@@ -49,7 +49,7 @@ Use a trusted user session without debugging, preload flags or concurrent author
 npm test -- test/subscription-boundary.test.ts test/subscription-tls.test.ts --reporter=verbose
 ```
 
-Require the **real rootless namespace** test to pass on the intended host. If the report instead shows **an unavailable kernel boundary**, only the refusal path was tested: **do not run the proof**. The TLS tests use disposable in-memory fixtures and the host's `/usr/bin/openssl`. The live command requires rootless `/usr/bin/bwrap` with user and network namespaces, nested user namespaces disabled, and Node 22 under `/usr`. No firewall changes or Podman worker changes are needed.
+The **real rootless namespace** test is mandatory, including in CI. It requires `/usr/bin/bwrap`, permission to create user and network namespaces and support for disabling nested user namespaces. The active Node 22 executable is mounted read-only at `/node`, even when installed in a runner tool cache outside `/usr`. TLS tests use disposable in-memory fixtures and `/usr/bin/openssl`. If host policy prevents isolation, use a compatible ephemeral Linux VM (such as the tested Fedora host); do not disable protections or run the proof.
 
 Before unlocking the keyring, REM starts the inference client in a fresh Bubblewrap network namespace with no external interface, no capabilities, a cleared environment, read-only runtime and selected modules, and no host home or keyring mounts. It compares Bubblewrap's kernel namespace ID with the client's `/proc` report and the controller's namespace. The client requires loopback only and `ENETUNREACH` for a documentation address. Setup failure stops before authorization lookup, reservation or provider DNS. There is no unconfined fallback.
 

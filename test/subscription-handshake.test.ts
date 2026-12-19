@@ -48,6 +48,31 @@ test.each([
   },
 );
 
+test("missing Bubblewrap reports the prerequisite without raw launcher details", async () => {
+  const { child, pending, stdin } = sandbox();
+  child.emit(
+    "error",
+    Object.assign(new Error("private detail"), { code: "ENOENT" }),
+  );
+  await expect(pending).rejects.toThrow(
+    /^Provider isolation unavailable: \/usr\/bin\/bwrap not found$/,
+  );
+  expect(stdin.readableLength).toBe(0);
+});
+
+test.each([false, true])(
+  "early exit distinguishes namespace setup from client startup (reported: %s)",
+  async (reported) => {
+    const { child, pending, info, stdin } = sandbox();
+    if (reported) info.write(JSON.stringify({ "net-namespace": host + 1 }));
+    child.emit("close", 1);
+    await expect(pending).rejects.toThrow(
+      reported ? "no client handshake" : "host policy",
+    );
+    expect(stdin.readableLength).toBe(0);
+  },
+);
+
 test("a stalled namespace report fails closed", async () => {
   vi.useFakeTimers();
   const { stdin, child, pending } = sandbox();

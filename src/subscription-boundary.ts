@@ -48,6 +48,11 @@ export function isolationArgs(hostNet: string) {
     "/proc",
     "--dev",
     "/dev",
+    // setup-node can run from a tool cache outside /usr. Expose only the
+    // current executable, not its parent directory or the runner's PATH.
+    "--ro-bind",
+    process.execPath,
+    "/node",
     ...modules.flatMap((name) => [
       "--ro-bind",
       fileURLToPath(new URL(`./${name}${ext}`, import.meta.url)),
@@ -58,7 +63,7 @@ export function isolationArgs(hostNet: string) {
     "--remount-ro",
     "/",
     "--",
-    process.execPath,
+    "/node",
     `/proof/subscription-client${ext}`,
     hostNet,
   ];
@@ -89,6 +94,9 @@ export async function isolate(): Promise<Boundary> {
     if (child.exitCode === null && !child.killed) child.kill("SIGKILL");
   }
   child.stdin?.on("error", close);
+  // Fixed startup diagnostics only. Never forward child output or exceptions.
+  let diagnosis =
+    "check Bubblewrap user/network namespace support and host policy";
   const result = new Promise<ProofResult | null>((resolve) => {
     let output = "";
     child.stdout?.on("error", close);
@@ -96,7 +104,13 @@ export async function isolate(): Promise<Boundary> {
       if (output.length + chunk.length > 1024) close();
       else output += chunk.toString("utf8");
     });
-    child.once("error", () => resolve(null));
+    child.once("error", (error: NodeJS.ErrnoException) => {
+      diagnosis =
+        error.code === "ENOENT"
+          ? "/usr/bin/bwrap not found"
+          : "cannot launch /usr/bin/bwrap";
+      resolve(null);
+    });
     child.once("close", (code) => {
       try {
         resolve(code === 0 ? JSON.parse(output) : null);
@@ -112,7 +126,7 @@ export async function isolate(): Promise<Boundary> {
       if (ready) return;
       clearTimeout(timer);
       close();
-      reject(new Error("Provider isolation unavailable"));
+      reject(new Error(`Provider isolation unavailable: ${diagnosis}`));
     }
     void result.then(fail);
     if (!channel || !info || !child.stdin || !child.stdout) return fail();
@@ -126,6 +140,7 @@ export async function isolate(): Promise<Boundary> {
       // a shorter, complete destination is already a definitive rejection.
       const newline = bytes.indexOf(10);
       if (newline < 0 || bytes.indexOf(10, newline + 1) < 0) return;
+      diagnosis = "namespace or destination mismatch";
       if (
         !bytes.subarray(0, prefix.length).equals(prefix) ||
         !acceptsDestination(bytes.subarray(prefix.length))
@@ -152,10 +167,13 @@ export async function isolate(): Promise<Boundary> {
       report += chunk.toString("utf8");
       if (!report.trimEnd().endsWith("}")) return;
       try {
+        diagnosis = "missing or invalid Bubblewrap net-namespace report";
         const id = JSON.parse(report)["net-namespace"];
         net = `net:[${id}]`;
         if (!Number.isSafeInteger(id) || id <= 0 || net === hostNet)
           return fail();
+        diagnosis =
+          "no client handshake; check sandboxed Node runtime and namespace restrictions";
         check();
       } catch {
         fail();

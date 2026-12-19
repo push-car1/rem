@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { readlinkSync } from "node:fs";
 import {
@@ -49,8 +48,14 @@ test("the proof client has no host network, home, keyring, authorization modules
   const mounts = args.flatMap((flag, i) =>
     flag === "--ro-bind" ? [args[i + 2]] : [],
   );
+  // A hosted tool-cache path must work without mounting the cache itself.
+  const executable = args.indexOf("--") + 1;
+  expect(args[executable]).toBe("/node");
+  const mount = args.indexOf("/node");
+  expect(args.slice(mount - 2, mount)).toEqual(["--ro-bind", process.execPath]);
   expect(mounts).toEqual([
     "/usr",
+    "/node",
     "/proof/subscription-client.ts",
     "/proof/subscription-stream.ts",
     "/proof/subscription.ts",
@@ -61,61 +66,30 @@ test("the proof client has no host network, home, keyring, authorization modules
   expect(args).not.toContain("--setenv");
 });
 
-// A locked-down CI runner may itself forbid user namespaces. Distinguish that
-// case with a separate, minimal probe, never by ignoring an isolate() failure.
-const supported =
-  process.platform === "linux" &&
-  spawnSync(
-    "/usr/bin/bwrap",
-    [
-      "--unshare-user",
-      "--unshare-net",
-      "--disable-userns",
-      "--assert-userns-disabled",
-      "--ro-bind",
-      "/usr",
-      "/usr",
-      "--symlink",
-      "usr/lib64",
-      "/lib64",
-      "--symlink",
-      "usr/lib",
-      "/lib",
-      "--",
-      "/usr/bin/true",
-    ],
-    { env: {}, timeout: 5000, stdio: "ignore" },
-  ).status === 0;
-
-if (!supported) {
-  test("an unavailable kernel boundary refuses the proof without fallback", async () => {
-    await expect(isolate()).rejects.toThrow();
-  }, 10000);
-} else {
-  test("real rootless namespace denies direct egress and sends only TLS over the inherited channel", async () => {
-    // Never launch the live supervisor. The host side of the private channel
-    // terminates here: no DNS, external TCP, real grants or proof ledger.
-    const child = await isolate();
-    try {
-      expect(child.net).toMatch(/^net:\[\d+\]$/);
-      expect(child.net).not.toBe(readlinkSync("/proc/self/ns/net"));
-      const hello = once(child.channel, "data");
-      child.channel.resume();
-      child.authorize("offline-test-bearer", Date.now() + 4000);
-      const [bytes] = await hello;
-      expect(bytes[0]).toBe(22);
-      expect(bytes.includes("api.openai.com")).toBe(true);
-      expect(bytes.includes("offline-test-bearer")).toBe(false);
-      // A plaintext peer must never see the HTTP request or trigger a retry.
-      child.channel.end("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-      expect(await child.result).toEqual({
-        outcome: "UNCERTAIN",
-        httpStatus: null,
-        dispatchAttempted: true,
-        usage: null,
-      });
-    } finally {
-      child.close();
-    }
-  }, 10000);
-}
+// Missing prerequisites must fail the test, never substitute a refusal for it.
+test("real rootless namespace denies direct egress and sends only TLS over the inherited channel", async () => {
+  // Never launch the live supervisor. The host side of the private channel
+  // terminates here: no DNS, external TCP, real grants or proof ledger.
+  const child = await isolate();
+  try {
+    expect(child.net).toMatch(/^net:\[\d+\]$/);
+    expect(child.net).not.toBe(readlinkSync("/proc/self/ns/net"));
+    const hello = once(child.channel, "data");
+    child.channel.resume();
+    child.authorize("offline-test-bearer", Date.now() + 4000);
+    const [bytes] = await hello;
+    expect(bytes[0]).toBe(22);
+    expect(bytes.includes("api.openai.com")).toBe(true);
+    expect(bytes.includes("offline-test-bearer")).toBe(false);
+    // A plaintext peer must never see the HTTP request or trigger a retry.
+    child.channel.end("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    expect(await child.result).toEqual({
+      outcome: "UNCERTAIN",
+      httpStatus: null,
+      dispatchAttempted: true,
+      usage: null,
+    });
+  } finally {
+    child.close();
+  }
+}, 10000);
