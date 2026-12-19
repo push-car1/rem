@@ -7,6 +7,7 @@ import { archiveCase, blob, sha256 } from "./archivist.ts";
 import { directory, readRegular } from "./paths.ts";
 import { limits } from "./limits.ts";
 import { boundary, proofInputs, verifyRestoration } from "./proof-evidence.ts";
+import { compareProofNames } from "./proof-state.ts";
 import { receipt, version, type DreamReceipt } from "./receipt.ts";
 import { cachedTrial } from "./trial.ts";
 import {
@@ -540,7 +541,7 @@ export function readMorning(): Morning {
   const result: Morning = { findings: [], warnings: [] };
   const proofs = readdirSync(root)
     .filter((n) => /^podman-proof-[a-zA-Z0-9]{6}$/.test(n))
-    .sort();
+    .sort(compareProofNames);
   for (const folder of [undefined, ...proofs]) {
     try {
       const state = folder

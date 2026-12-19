@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -31,6 +32,10 @@ import { readMorning } from "../src/morning-evidence.ts";
 import { summarize } from "../src/morning.ts";
 import { workerResult } from "./trial-fixture.ts";
 
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  return { ...fs, readdirSync: vi.fn(fs.readdirSync) };
+});
 vi.mock("../src/archivist.ts", async (original) => {
   const { archiveFixture } = await import("./trial-fixture.ts");
   return archiveFixture(await original<typeof import("../src/archivist.ts")>());
@@ -51,10 +56,10 @@ afterEach(() => {
 });
 
 // Build persisted rows, not a workflow: all inputs, times and outputs are fixtures.
-function storedTrial(recovery = false) {
+function storedTrial(recovery = false, proofFolder = folder) {
   if (recovery) {
-    mkdirSync(folder, { mode: 0o700 });
-    process.chdir(folder);
+    mkdirSync(proofFolder, { mode: 0o700 });
+    process.chdir(proofFolder);
   }
   const db = openState();
   try {
@@ -64,7 +69,7 @@ function storedTrial(recovery = false) {
       CREATE TABLE dream_steps(id,shift,run,payload,hash);
       CREATE TABLE trial_progress(id);`);
     const { history, variation, sources } = proofInputs();
-    const shift = recovery ? "synthetic-restored" : "synthetic-primary",
+    const shift = recovery ? `synthetic-${proofFolder}` : "synthetic-primary",
       started = at(0);
     const evidence: Evidence[] = [];
     const patch = () =>
@@ -187,7 +192,7 @@ function storedTrial(recovery = false) {
       started,
       receiptHash,
       decision: receipt.decision,
-      receipt: `${folder}/.rem/dream-${variation.fingerprint}.json`,
+      receipt: `${proofFolder}/.rem/dream-${variation.fingerprint}.json`,
       checkpoints: 7,
       inference: "BLOCKED",
       publication: "BLOCKED",
@@ -232,6 +237,27 @@ test("six stage timestamps and recovery counts are sourced from verified records
   expect(invalid.warnings.join(" ")).toContain("verification failed");
   expect(summarize(invalid).events).toEqual([]);
   expect(invalid.findings).toHaveLength(1);
+});
+
+test("proofs follow code-unit order regardless of directory enumeration", () => {
+  storedTrial();
+  const names = [
+    "podman-proof-abcdef",
+    "podman-proof-Z00000",
+    "podman-proof-900000",
+  ];
+  for (const name of names) storedTrial(true, join(".rem", name));
+  for (const order of [names, [names[1]!, names[2]!, names[0]!]]) {
+    vi.mocked(readdirSync).mockReturnValueOnce([...order]);
+    const result = readMorning();
+    expect(result.warnings).toEqual([]);
+    expect(result.findings.map((f) => f.file?.split("/")[0])).toEqual([
+      expect.stringMatching(/^dream-/),
+      "podman-proof-900000",
+      "podman-proof-Z00000",
+      "podman-proof-abcdef",
+    ]);
+  }
 });
 
 test("an impossible but rehashed timestamp cannot supply a duration", () => {
