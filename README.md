@@ -35,6 +35,18 @@ npm run rem -- doctor
 
 `doctor` opens or creates `.rem/controller.sqlite`. Check that `omegaExports` and `sqlite` are `functional`. The executable checks only search `PATH`; they don't test isolation. Blocked inference, publication and SonarCloud are expected. Coverage runs the tests again and writes `coverage/lcov.info`.
 
+## Local Morning Report QA (separate from Dream Receipts)
+
+**Future small calibration, only after separate approval.** From the checkout root, use the installed dependencies and a non-root interactive Linux terminal. Run once:
+
+```sh
+node src/morning-qa.ts --supervised-calibration
+```
+
+Omega runs a fixed sequence of local checks on synthetic fixtures: duration formatting, year-end and leap-day UTC labels, proof-name ordering, filtering, keyboard selection and responsive layout. Filter and focus checks exercise the actual control script in a minimal DOM fixture, not a screen reader. The layout check measures the generated page in 1280 px and 390 px frames using a temporary, isolated headless Chromium or Chrome profile. No installation or download is attempted. If no supported local browser is available or the measurement cannot be collected, the result is **INCONCLUSIVE**, not a layout pass.
+
+The command prints a fresh private `/tmp/rem-functional-qa-*` directory. Read `summary.md` for expected and observed results. `manifest.json` identifies the Git HEAD, fixture digest and planned steps. `results.jsonl` records UTC times, elapsed milliseconds and the Omega checkpoint for each acknowledged check; `checkpoints.jsonl` contains the actual workflow snapshots. Fixture dates are not run timestamps. Exit 0 requires all checks to pass. A missing summary means the run did not finish; do not count incomplete steps. These temporary files are outside `.rem/` and never enter the Morning Report or inference accounting. There is no schedule, retry, resume or extended mode.
+
 ## Supervised demonstration (no inference)
 
 - **Existing evidence:** Stop the controller and run `npm run rem -- morning`. Open `.rem/morning.html` and review **Needs Your Attention** before presenting results. Keep the local Git inputs and private receipts in place. A fresh clone contains no run evidence.

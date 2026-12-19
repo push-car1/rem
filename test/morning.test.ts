@@ -26,6 +26,7 @@ import {
   tagline,
 } from "../src/morning.ts";
 import { roles } from "../src/trial-recovery.ts";
+import { at, syntheticTrial } from "../src/morning-fixture.ts";
 
 // Only synthetic records. No workflow runner, Git checkout, container or token.
 vi.mock("../src/archivist.ts", async (original) => {
@@ -48,36 +49,7 @@ afterEach(() => {
   process.chdir(cwd);
   rmSync(dir, { recursive: true });
 });
-const at = (n: number) => new Date(Date.UTC(2026, 1, 2, 3, 4, n)).toISOString();
-const mockTrial: Finding = {
-  kind: "Trial",
-  title: "Synthetic finding",
-  decision: "PREVENTIVE_REGRESSION",
-  reason: "Only the historical parent failed.",
-  id: "a".repeat(64),
-  file: `dream-${"a".repeat(64)}.json`,
-  hash: "b".repeat(64),
-  parent: "c".repeat(40),
-  fix: "d".repeat(40),
-  snapshot: "e".repeat(40),
-  stages: roles.map((role, i) => ({
-    role,
-    started: at(2 * i),
-    ended: at(2 * i + 1),
-    checkpoint: `stage-${i}`,
-  })),
-  checkpoints: 7,
-  recoveries: [],
-  started: at(0),
-  ended: at(12),
-  candidate: "Verified on historical parent only",
-  flags: ["--memory=512m", "--cpus=1"],
-  checks: [
-    { name: "parent-malformed", exit: 1, verdict: "FAIL", attempt: 1, ms: 125 },
-    { name: "fix-malformed", exit: 4, verdict: "PASS", attempt: 2, ms: 80 },
-    { name: "candidate-clean", exit: 0, verdict: "PASS", attempt: 3, ms: 34 },
-  ],
-};
+const mockTrial = syntheticTrial();
 
 test("both reports isolate recovery reruns from counts, durations and six-stage narration", () => {
   const proof: Finding = {
@@ -198,16 +170,7 @@ test("the visible UTC timeline preserves stage order and dates across midnight",
   const start = Date.parse("2026-12-31T23:59:55.125Z");
   const stamp = (seconds: number) =>
     new Date(start + seconds * 1000).toISOString();
-  const trial: Finding = {
-    ...mockTrial,
-    started: stamp(0),
-    ended: stamp(12),
-    stages: mockTrial.stages.map((stage, i) => ({
-      ...stage,
-      started: stamp(2 * i),
-      ended: stamp(2 * i + 1),
-    })),
-  };
+  const trial = syntheticTrial(stamp(0));
   const digest = summarize({ findings: [trial], warnings: [] });
   const times = (html: string) =>
     Array.from(
