@@ -39,6 +39,22 @@ REM checks the exact issuer and trusts only the issued client ID, whether `aud` 
 
 Use a trusted user session without debugging, preload flags or concurrent authorization operations. REM stores account metadata and encrypted tokens in the OS user's private `~/.rem-chatgpt/`, separate from experiments, with the encryption key in Secret Service. Never copy this directory into the repository, worker images or backups shared with others. Protect the desktop account: an untrusted process with the same unlocked keyring is outside this protection boundary. There is no plaintext fallback. REM's authorization client uses only HTTPS to `auth.openai.com` for token exchange, signing keys and revocation discovery/revocation. Workers remain offline. See OpenAI's [registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) and [session rules](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions.md).
 
+## Phase 3 — one supervised subscription proof
+
+**Not part of authorization, a worker, a trial or an unattended run.** Only after separate approval, from a private trusted Linux terminal with no concurrent authorization actions, verify account 1 is current and, in [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage), that REM has plan access and the intended limit, **credit use is disabled** and **automatic reload is off**. A configured app limit alone is insufficient. Independently verify provider-only egress and credential isolation; the fixed HTTPS destination is not an OS-level network sandbox. If any control is unclear, stop. The documented transport has no per-request credit switch or billing attestation; REM requires the operator to confirm these settings and authorize the single request interactively. A pass does not certify actual charges.
+
+```sh
+node src/subscription-proof.ts --supervised 1
+```
+
+The command reads account 1 through a read-only connection using the desktop keyring. It refuses incomplete, expired or near-expiry grants without renewal. The only network operation is one [streamed Responses POST](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) to `https://api.openai.com/v1/responses` with that OAuth access token, `store: false` and `stream: true`. It uses the guide's fixed `gpt-6.2-sol` example, without a catalog request or model fallback. If unavailable for this account, stop. No API key, alternate route, tools, repository input or automatic retries. The synthetic task classifies an array-bound regression; only the expected classification with a matching `response.completed` and complete stream passes.
+
+The deadline is 60 seconds from confirmation, including credential lookup. REM caps the response body at 65,536 bytes and streamed answer at 32 bytes, locally aborting on overflow. [Preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) prohibit `max_output_tokens`; local cancellation is **not** a server-side generation cap. No model output is printed or stored.
+
+REM exclusively creates `~/.rem-chatgpt/phase3/` and commits the one-request reservation and zero-spend policy to `controller.sqlite` there **before dispatch**, separate from authorization, simulations and Dream Receipts. The terminal record and console output include whether dispatch was attempted, the HTTP status if known, a sanitized outcome and aggregate token counts if reported. `usage: null` means unknown, not free. Token counts are not a credit or billing receipt.
+
+Any existing `phase3/` blocks another run, even after denial, allowance exhaustion, timeout, a lost connection or interruption before SQLite initialization. A crash can leave no terminal record. **Never retry, delete or reset the directory or ledger.** Preserve them, check ChatGPT Usage and reconcile independently. Neither a successful proof nor sign-in enables general inference or publication.
+
 ## Offline worker probes
 
 Use rootless Podman with cgroups v2. Pre-pull the Node image once; the probes never pull it themselves. Do not substitute a host process if isolation is unavailable.

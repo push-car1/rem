@@ -131,6 +131,20 @@ export async function authorize(action: string, id?: number) {
   }
 }
 
+export function requireTrustedSession() {
+  if (
+    process.platform !== "linux" ||
+    !process.getuid?.() ||
+    process.execArgv.length ||
+    process.env.NODE_OPTIONS ||
+    process.env.NODE_DEBUG ||
+    process.env.NODE_DEBUG_NATIVE ||
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0" ||
+    process.env.SSLKEYLOGFILE
+  )
+    throw new Error("Trusted local environment required");
+}
+
 async function cli(args: string[]) {
   const [action, label] = args;
   const global = action === "register" || action === "status";
@@ -149,17 +163,7 @@ async function cli(args: string[]) {
     process.exitCode = 2;
     return;
   }
-  if (
-    process.platform !== "linux" ||
-    !process.getuid?.() ||
-    process.execArgv.length ||
-    process.env.NODE_OPTIONS ||
-    process.env.NODE_DEBUG ||
-    process.env.NODE_DEBUG_NATIVE ||
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0" ||
-    process.env.SSLKEYLOGFILE
-  )
-    throw new Error("Trusted local environment required");
+  requireTrustedSession();
   if (action !== "status") {
     if (!process.stdin.isTTY || !process.stdout.isTTY || !process.stderr.isTTY)
       throw new Error("Terminal required");

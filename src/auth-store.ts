@@ -8,6 +8,7 @@ import {
 import { lstatSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { directory } from "./paths.ts";
 import { atomic, openState } from "./state.ts";
 import { openAIProfile, type Credentials } from "./oauth.ts";
@@ -42,21 +43,40 @@ function secret(host: string, input?: string) {
   return result.stdout.replace(/\n$/, "");
 }
 
-function accountDB() {
+function accountDB(readOnly: boolean) {
   const home = directory(userInfo().homedir);
   const stat = lstatSync(home);
   if (stat.uid !== process.getuid?.() || stat.mode & 0o022)
     throw new Error("Unsafe account home");
-  const dir = directory(join(home, ".rem-chatgpt"), true);
+  const dir = directory(join(home, ".rem-chatgpt"), !readOnly);
+  const owner = lstatSync(dir);
+  if (owner.uid !== process.getuid?.() || (owner.mode & 0o077) !== 0)
+    throw new Error("Unsafe account directory");
   for (const suffix of ["", "-wal", "-shm", "-journal"]) {
     const entry = lstatSync(join(dir, "controller.sqlite" + suffix), {
       throwIfNoEntry: false,
     });
-    if (entry && (entry.mode & 0o777) !== 0o600)
+    if (
+      entry &&
+      (!entry.isFile() ||
+        entry.nlink !== 1 ||
+        entry.uid !== process.getuid?.() ||
+        (entry.mode & 0o777) !== 0o600)
+    )
       throw new Error("Unsafe account file");
   }
-  const db = openState(dir);
+  const db = readOnly
+    ? new DatabaseSync(join(dir, "controller.sqlite"), {
+        readOnly: true,
+        allowExtension: false,
+        enableDoubleQuotedStringLiterals: false,
+      })
+    : openState(dir);
   try {
+    if (readOnly) {
+      db.exec("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
+      return db;
+    }
     db.exec(`PRAGMA secure_delete=ON;
       CREATE TABLE IF NOT EXISTS installation(id INTEGER PRIMARY KEY CHECK(id=1),host TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS accounts(
@@ -96,31 +116,30 @@ type Account = {
 const accountState = `id, expires, CASE WHEN status='REAUTHORIZE' AND subject IS NULL
   THEN 'UNVERIFIED' ELSE status END AS status`;
 
-export function authStore() {
-  const db = accountDB();
+export function authStore(mode: "manage" | "read-only" = "manage") {
+  const db = accountDB(mode === "read-only");
   let key: Buffer | undefined;
-  function host() {
-    return atomic(db, () => {
-      const installation = db.prepare("SELECT host FROM installation").get();
-      if (installation) {
-        const host = String(installation.host);
-        if (!/^urn:uuid:[a-f0-9-]{36}$/.test(host))
-          throw new Error("Invalid installation");
-        return host;
-      }
-      if (db.prepare("SELECT 1 FROM accounts").get())
-        throw new Error("Missing installation");
-      const id = `urn:uuid:${randomUUID()}`;
-      const fresh = randomBytes(32).toString("hex");
-      secret(id, fresh);
-      if (secret(id) !== fresh) throw new Error("Key storage failure");
-      db.prepare("INSERT INTO installation VALUES(1,?)").run(id);
-      key = Buffer.from(fresh, "hex");
-      return id;
-    });
+  function installationId() {
+    const installation = db.prepare("SELECT host FROM installation").get();
+    if (installation) {
+      const host = String(installation.host);
+      if (!/^urn:uuid:[a-f0-9-]{36}$/.test(host))
+        throw new Error("Invalid installation");
+      return host;
+    }
+    if (mode === "read-only" || db.prepare("SELECT 1 FROM accounts").get())
+      throw new Error("Missing installation");
+    const id = `urn:uuid:${randomUUID()}`;
+    const fresh = randomBytes(32).toString("hex");
+    secret(id, fresh);
+    if (secret(id) !== fresh) throw new Error("Key storage failure");
+    db.prepare("INSERT INTO installation VALUES(1,?)").run(id);
+    key = Buffer.from(fresh, "hex");
+    return id;
   }
   function unlock() {
-    const id = host();
+    const id =
+      mode === "read-only" ? installationId() : atomic(db, installationId);
     if (!key) {
       const value = secret(id);
       if (!/^[0-9a-f]{64}$/.test(value))

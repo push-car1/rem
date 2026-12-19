@@ -13,6 +13,7 @@ const scopes = [
   "resource.invoke",
   "chatgpt.tokens.use.direct",
 ];
+export const requiredScope = scopes.join(" ");
 const random = () => randomBytes(32).toString("base64url");
 export const openAIProfile: Profile = {
   checkClient(value: unknown): asserts value is string {
@@ -51,7 +52,7 @@ export function challenge(
     response_type: "code",
     redirect_uri: redirect,
     resource,
-    scope: scopes.join(" "),
+    scope: requiredScope,
     state,
     nonce,
     code_challenge_method: "S256",
@@ -386,7 +387,7 @@ export async function exchange(
       nonce,
       idToken,
       ...tokens,
-      scope: scopes.join(" "),
+      scope: requiredScope,
     };
     return { status: "AUTHORIZED", subject, credentials } as const;
   } catch (error) {
