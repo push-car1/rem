@@ -1,6 +1,8 @@
 import { horizon, illustration } from "./morning-art.ts";
 import { behavior } from "./morning-controls.ts";
 import { css } from "./morning-style.ts";
+import type { NightShift } from "./night-shift.ts";
+import { nightCss, nightHtml } from "./night-shift-view.ts";
 import type { Finding } from "./morning-evidence.ts";
 import {
   agentTime,
@@ -165,12 +167,12 @@ function record(f: Finding) {
     <p>${link}</p><p class="mono">Discovery ${escape(f.id)}<br>Ledger SHA-256 ${escape(f.hash)}</p></div></details>`;
 }
 
-export function dashboard(d: Digest) {
+export function dashboard(d: Digest, night?: NightShift | null) {
   const hash = Buffer.from(sha256(behavior), "hex").toString("base64");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'; connect-src 'none'">
-<title>REM Dream Console · ${title}</title><style>${css}</style><noscript><style>.interactive,.tools{display:none}</style></noscript></head>
+<title>REM Dream Console · ${title}</title><style>${css}${night ? nightCss : ""}</style><noscript><style>.interactive,.tools{display:none}</style></noscript></head>
 <body id="overview"><a class="skip" href="#briefing">Skip to briefing</a>
 <header><div class="wrap row"><a class="logo" href="#overview">${icon("pulse")}<b>REM</b> Dream Console</a>
 <nav aria-label="Report sections"><a href="#briefing">Briefing</a><a href="#workflow">Workflow</a><a href="#experiments">Experiments</a><a href="#evidence">Evidence</a></nav>
@@ -179,7 +181,7 @@ export function dashboard(d: Digest) {
 <main class="wrap"><section class="hero">${horizon}<div class="intro">
 <div class="eyebrow">${icon("dawn")} Morning report <span>/</span> ${escape(d.trial?.ended.slice(0, 10) ?? "Trial date unavailable")}</div>
 <h1>While You Were <em>Sleeping</em></h1><p>${tagline}</p>
-<div class="hero-actions"><a href="#briefing">View briefing <span aria-hidden="true">↓</span></a>
+<div class="hero-actions"><a href="#briefing">View briefing <span aria-hidden="true">↓</span></a>${night ? '<a href="#night-shift">Night Shift ↓</a>' : ""}
 <div id="audio" hidden><button id="read">${icon("audio")}Read briefing</button><button id="pause" hidden>Pause</button><button id="stop" hidden>Stop</button></div></div>
 </div></section>
 <div class="metrics">${metrics(d)}</div>
@@ -193,6 +195,6 @@ ${d.events.length ? `<details class="trail" open><summary>Recovery timeline</sum
 ${d.findings.map(record).join("\n")}</section>
 <section class="context"><h2>${escape(releaseContext.title)}</h2><p>${escape(releaseContext.scope)}</p>
 <div class="duo">${releaseContext.notes.map(([heading, text]) => `<article class="card"><h3>${escape(heading)}</h3><p>${escape(text)}</p></article>`).join("")}</div></section>
-</main><footer class="wrap"><p>${escape(d.resources)}</p><p>REM · Offline · Read only. Times reflect recorded activity only.</p></footer>
+${night === undefined ? "" : nightHtml(night)}</main><footer class="wrap"><p>${night ? "Historical experiments: " : ""}${escape(d.resources)}</p><p>REM · Offline · Read only. Times reflect recorded activity only.</p></footer>
 <script>${behavior}</script></body></html>\n`;
 }

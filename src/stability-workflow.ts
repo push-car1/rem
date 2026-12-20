@@ -84,7 +84,11 @@ function verifyStep(cp: AgentWorkflowCheckpoint, index: number, sample: Step) {
     throw new Error("Observation/checkpoint mismatch");
 }
 
-export function reconcile(files: Evidence, runId: string, ids: string[]) {
+export function reconcile(
+  files: Pick<Evidence, "read" | "verify">,
+  runId: string,
+  ids: string[],
+) {
   const saved: Snapshot[] = files.read("checkpoints.jsonl");
   const rows = files.read("observations.jsonl");
   if (

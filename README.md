@@ -2,9 +2,11 @@
 
 *Software that dreams. Code that wakes up stronger.*
 
-[MIT license](LICENSE) · [Third-party attribution](THIRD_PARTY_NOTICES.md)
+[Submission evidence and UTC run log](SUBMISSION_EVIDENCE.md) · [MIT license](LICENSE) · [Third-party attribution](THIRD_PARTY_NOTICES.md)
 
-REM reproduces a historical markdownlint-cli regression, tests a related case against a pinned snapshot and a historical repair, and turns verified Dream Receipts into a local Morning Report. The six trial roles are deterministic Omega steps, not model sessions. REM does not scan arbitrary repositories, run scheduled shifts, publish PRs or merge changes.
+REM reproduces a historical markdownlint-cli regression, tests a related case against a pinned snapshot and a historical repair, and turns verified Dream Receipts into a local Morning Report. Tirion assisted development and supervised testing of REM. At runtime, Omega coordinates six deterministic trial roles, not six model sessions. REM does not scan arbitrary repositories, schedule overnight development shifts, publish PRs or merge changes.
+
+The [submission log](SUBMISSION_EVIDENCE.md) can be reviewed without installing anything or opening private records. It separates the historical trial, the Podman recovery proof and the six-hour browser study. Only the browser monitor ran for six hours.
 
 ## What the release demonstrates
 
@@ -13,8 +15,9 @@ REM reproduces a historical markdownlint-cli regression, tests a related case ag
 | Deterministic Omega regression experiments | The recorded trial reproduced one historical fix. **12 of 15 assertions passed**; all three failures were on the historical parent. The fix, pinned snapshot and historical candidate passed. The trial took **36.658 s** and recorded **7 checkpoints**. This was not a new defect in the snapshot. |
 | Verified Podman interruption and recovery | A separate supervised proof stopped after 11 acknowledged experiments. Omega resumed from the checkpoint and ran the remaining four, leaving none outstanding. These are not 15 more primary checks or a second discovery. |
 | Tirion-assisted development and functional testing | Under supervision, Tirion helped reproduce and fix a UTC midnight display defect in REM itself. The [development case](#development-case-utc-midnight-rollover) uses synthetic timestamps, not an Omega experiment or a Dream Receipt. |
-| Live provider connectivity | The separate supervised request reached the provider (HTTP 200). The response was `UNCERTAIN`: completion and usage were not verified. The reservation remains in place. Do not retry. |
-| Autonomous overnight execution | **Not implemented.** The Morning Report summarizes recorded work; it does not start a shift or demonstrate unattended operation. |
+| Synthetic browser monitoring | One Dream Console session was observed for six hours: **37/37** resource observations, **6/6** functional assessments and **38 Omega checkpoints** including completion. No observations were missed or late. About **1.478 s** inside the window was functional testing; the final assessment ran just beyond the boundary. |
+| Live provider connectivity | A separate supervised request recorded HTTP 200 and `UNCERTAIN`. Completion and usage were not verified. Treat its reservation as occupied; do not retry. This is historical context, not a live account check. |
+| Autonomous overnight development | **Not implemented.** The monitoring window was mostly passive observation, not six hours of active coding, regression discovery, repair or inference. |
 
 These are the release results, not defaults for a new checkout. The Morning Report computes local totals from verified primary receipts only. It lists recovery evidence separately and labels project history outside those totals. The older replay used a different harness and was excluded from the release totals.
 
@@ -22,7 +25,7 @@ These are the release results, not defaults for a new checkout. The Morning Repo
 
 Run from the root of a trusted checkout as a non-root Linux user. Use Node **22.18 or later within 22.x** (tested with 22.23.1), npm and the locked development dependencies. Tests and coverage require `/usr/bin/python3` with SQLite, `/usr/bin/openssl` and `/usr/bin/bwrap` with working unprivileged user and network namespaces and support for disabling nested user namespaces. Do not weaken host protections to make the tests pass.
 
-Installation needs npm registry access or a populated cache. The checks below need no provider account, Tirion binary or Podman worker.
+Installation needs npm registry access or a populated cache. The checks below need no provider account, Tirion binary or Podman worker. They do not launch the browser study or the supervised Podman proof. The optional authorization and subscription sections are not setup steps for reproducing the offline trial.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
@@ -37,7 +40,7 @@ npm run rem -- doctor
 
 ## Local Morning Report QA (separate from Dream Receipts)
 
-**Future small calibration, only after separate approval.** From the checkout root, use the installed dependencies and a non-root interactive Linux terminal. Run once:
+**Optional short calibration, only after separate approval.** Both QA commands below require the installed dependencies, a Git checkout with a commit, `/usr/bin/git` and a non-root interactive Linux terminal. For browser measurements, install Chromium or Chrome at `/usr/bin/chromium`, `/usr/bin/chromium-browser` or `/usr/bin/google-chrome`. From the checkout root, run the approved calibration once:
 
 ```sh
 node src/morning-qa.ts --supervised-calibration
@@ -49,13 +52,13 @@ The command prints a fresh `~/.rem-qa/run-*` directory under the OS account's ho
 
 ### Dream Console session stability (synthetic only)
 
-Run the **short instrument calibration** from an interactive, non-root Linux terminal:
+Only after separate approval, run the **short instrument calibration** from an interactive, non-root Linux terminal:
 
 ```sh
 node src/morning-stability.ts --supervised-calibration
 ```
 
-This separate Omega workflow uses one fresh headless Chromium/Chrome session over a private pipe. It requires `/usr/bin/unshare` with unprivileged user and network namespaces and keeps the browser sandbox enabled. No network access, external page, existing browser profile, production receipt, or inference account is needed. Unsupported hosts must not bypass isolation. Leave the terminal open; Ctrl+C cancels the session.
+This separate Omega workflow uses one fresh headless Chromium/Chrome session over a private pipe. It requires `/usr/bin/unshare` with unprivileged user and network namespaces, reads browser process measurements from Linux `/proc`, and keeps the browser sandbox enabled. No network access, external page, existing browser profile, production receipt, or inference account is needed. Unsupported hosts must not bypass isolation. Leave the terminal open; Ctrl+C cancels the session.
 
 The 20-second calibration schedules five observations at five-second intervals. At 0, 10 and 20 seconds it checks the synthetic report's retained filters, selected agent, theme, expanded evidence, metrics and layout **before** changing anything. After inactivity it measures agent transitions to the next rendered state (two animation frames after DOM input), changes the frame from 1440 × 900 to 390 × 844 and back, and checks restoration. Latency excludes protocol transport, not a hardware input-to-display measurement. The final observation starts at the window boundary and is accounted separately. Calibration is **not six-hour evidence**.
 
@@ -65,10 +68,14 @@ Evidence is private in a new `~/.rem-qa/stability-*` directory. `manifest.json` 
 
 Memory is summed across browser-reported processes using PSS where available, otherwise RSS (which can double-count shared pages). CPU is a one-core percentage between comparable process sets. Nulls indicate unavailable measurements, not zero. The monitor stops on sampled memory above 1.5 GiB, two successive CPU intervals above 25%, resource sampling beyond 10 s or an observation beyond 60 s. Evidence writes are bounded to 100 MiB. These are measurement limits, not host-wide resource controls.
 
+## Keeping evidence private
+
+Keep `.rem/` and `~/.rem-qa/` private. Git ignores `.rem-qa/` and `rem-evidence/` directories at any depth as a safeguard against accidental copies, including manifests, summaries, screenshots and execution records. Ignore rules do not protect files already tracked or deliberately force-added. Share the [sanitized submission log](SUBMISSION_EVIDENCE.md), not raw evidence, local reports, credential stores or archives.
+
 ## Supervised demonstration (no inference)
 
 - **Existing evidence:** Stop the controller and run `npm run rem -- morning`. Open `.rem/morning.html` and review **Needs Your Attention** before presenting results. Keep the local Git inputs and private receipts in place. A fresh clone contains no run evidence.
-- **Fresh demonstration:** Follow **Offline worker probes** (Tirion optional), **Historical replay** and **Supervised offline trial and recovery**, in that order. Stop on any failed setup step. After the trial exits, generate the Morning Report. Setup downloads the image, repository and pinned dependencies; target execution is offline.
+- **Fresh demonstration:** Complete **Install and check** (including `doctor`), then follow **Offline worker probes** (Tirion optional), **Historical replay** and **Supervised offline trial and recovery**, in that order. Stop on any failed setup step. After the trial exits, generate the Morning Report. Setup downloads the image, repository and pinned dependencies; target execution is offline.
 - **Recovery:** The separate supervised Podman proof below requires its own approval. For a standalone checkpoint demonstration without Podman, use:
 
 ```sh
@@ -161,6 +168,12 @@ npm run rem -- morning
 Open `.rem/morning.html` directly in a browser or read `.rem/morning.md`. Both views use the same snapshot. Expand a Dream Receipt to compare assertions with CLI exit codes and recorded checkpoint times. **Print report** includes the evidence. **Read briefing** is optional and only appears when the browser offers an on-device English voice. The dashboard needs no server, CDN, provider or external script. Keep the files private and retain their relative paths for the local JSON links.
 
 The command only writes the report pair. It does not start or resume work, run a target, read authorization state, or publish anything. It checks existing controller receipts and saved Podman recovery proofs against local Git inputs, attempt and observation records, and Omega checkpoints. Recovery proofs are shown separately; a repeated fix isn't a second discovery. Pending SQLite writes, incomplete records, missing JSON exports and verification failures are flagged for review. The displayed SHA-256 identifies the compact ledger JSON, not the pretty-printed export. A replay recorded with a different harness is excluded from totals even if its files match the ledger. Preserve it for review against its original harness. Don't delete a journal or retry uncertain work to populate the report. Times are recorded UTC intervals, not evidence of continuous unattended operation. Worker limits aren't measured resource consumption.
+
+### Night Shift Stability Report
+
+The final section of the HTML and Markdown reports is tied to one completed local study from revision `9713b19`. It checks the study plan and manifest against Omega checkpoints, observation digests, screenshots, browser identity, timings and measured results. A fresh checkout without that private study shows the section as unavailable. A new calibration or study does not replace it. Missing or inconsistent study evidence does not invalidate independent trial results. Generating the report reads saved measurements; it does not start a study or embed the original screenshots.
+
+The window measures unattended monitoring, **not** continuous regression testing or AI inference. Setup, work past the final boundary and shutdown are separate. Expand the observation timeline for the UTC readings behind the charts. A missing CPU delta (for example, after the process set changes) is not zero. No study results contribute to historical trial totals or Dream Receipts.
 
 ### Development case: UTC midnight rollover
 

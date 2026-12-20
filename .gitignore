@@ -2,6 +2,8 @@ node_modules/
 dist/
 coverage/
 .rem/
+.rem-qa/
+rem-evidence/
 .rem-chatgpt/
 .scannerwork/
 .env*

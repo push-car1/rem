@@ -3,6 +3,8 @@ import { renameSync, writeFileSync } from "node:fs";
 import { readMorning, type Finding, type Morning } from "./morning-evidence.ts";
 import { directory } from "./paths.ts";
 import { roles } from "./trial-recovery.ts";
+import type { NightShift } from "./night-shift.ts";
+import { nightMarkdown } from "./night-shift-view.ts";
 
 export const title = "REM — While You Were Sleeping";
 export const tagline = "Your code dreamed. Here is what it learned.";
@@ -171,7 +173,7 @@ function receiptBlock(f: Finding) {
 | ---: | --- | ---: | --- | ---: |
 ${f.checks.map((c) => `| ${c.attempt} | ${c.name} | ${c.exit} | ${c.verdict} | ${seconds(c.ms)} |`).join("\n")}`;
 }
-export function markdown(d: Digest) {
+export function markdown(d: Digest, night?: NightShift | null) {
   return `# ${title}
 
 *${tagline}*
@@ -209,16 +211,18 @@ ${d.findings.map(receiptBlock).join("\n\n") || "No verified receipts."}
 ${releaseContext.scope}
 
 ${releaseContext.notes.map(([heading, text]) => `### ${heading}\n\n${text}`).join("\n\n")}
-`;
+${night === undefined ? "" : nightMarkdown(night)}`;
 }
 
 export async function exportMorning() {
   const { dashboard } = await import("./morning-html.ts");
+  const { readNightShift } = await import("./night-shift.ts");
+  const night = readNightShift();
   const digest = summarize(readMorning());
   directory(".rem", true);
   for (const [ext, content] of [
-    ["html", dashboard(digest)],
-    ["md", markdown(digest)],
+    ["html", dashboard(digest, night)],
+    ["md", markdown(digest, night)],
   ] as const) {
     const temp = `.rem/${randomUUID()}.tmp`;
     writeFileSync(temp, content, { flag: "wx", mode: 0o600 });

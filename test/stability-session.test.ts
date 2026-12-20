@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
+  mkdirSync,
   mkdtempSync,
+  symlinkSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -11,10 +13,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runSession } from "../src/morning-stability.ts";
 import { monitor, prepareSession } from "../src/stability-session.ts";
-import { calibration, type Clock } from "../src/stability-accounting.ts";
+import { calibration, study, type Clock } from "../src/stability-accounting.ts";
+import { readNightShift } from "../src/night-shift.ts";
+import { dashboard } from "../src/morning-html.ts";
+import { markdown, summarize } from "../src/morning.ts";
+import { syntheticTrial } from "../src/morning-fixture.ts";
 import type { Browser } from "../src/stability-browser.ts";
 import type { Command, View } from "../src/stability-page.ts";
-import { evidence, reconcile } from "../src/stability-workflow.ts";
+import { evidence, hash, reconcile } from "../src/stability-workflow.ts";
 
 let root: string;
 beforeEach(() => {
@@ -141,6 +147,145 @@ async function fixture() {
     );
   return { ...s, files, run };
 }
+
+// Reuse the simulated browser and virtual clock, never a real study or private directory.
+async function reportFixture() {
+  const { browser, clock, measure } = session();
+  browser.identity.version = "Chrome/123.0";
+  browser.measure = async () => {
+    const sample = await measure();
+    sample.members.push({
+      id: 24,
+      type: "renderer",
+      cpuTime: 1,
+      pssKiB: 10,
+      rssKiB: 20,
+    });
+    return { ...sample, pssKiB: 60, rssKiB: 80, heapBytes: null };
+  };
+  const path = join(root, ".rem-qa", "stability-2GExtT");
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  const files = evidence(path);
+  const started = new Date(clock.utc()).toISOString();
+  const baseline = await prepareSession(browser);
+  const manifest = {
+    started,
+    revision: "9713b196bd9a70cf04a32e833d23e84f46e5bc15",
+    mode: "six-hour observation",
+    synthetic: true,
+    plan: study,
+    identity: browser.identity,
+    baseline,
+  };
+  files.create("manifest.json", JSON.stringify(manifest));
+  files.create("errors.jsonl", "");
+  const result = await monitor(
+    browser,
+    baseline.at(-1)!,
+    files,
+    hash(manifest),
+    study,
+    new AbortController().signal,
+    clock,
+  );
+  const summary = {
+    ...result,
+    started,
+    ended: new Date(clock.utc()).toISOString(),
+    mode: manifest.mode,
+    clean: true,
+    setupMs: 50,
+    finalizationMs: 0,
+  };
+  files.create("summary.json", JSON.stringify(summary));
+  return { path, summary, manifest };
+}
+
+test("Night Shift derives independent offline charts and counts from verified observations", async () => {
+  const { path } = await reportFixture();
+  const snapshot = () =>
+    readdirSync(path).map((name) => statSync(join(path, name)).mtimeMs);
+  const before = snapshot();
+  const night = readNightShift(root);
+  expect(night).toMatchObject({
+    active: 6,
+    checkpoints: 38,
+    late: 0,
+    missed: 0,
+    latency: { count: 10, median: 10 },
+  });
+  const digest = summarize({ findings: [syntheticTrial()], warnings: [] });
+  const html = dashboard(digest, night);
+  for (const view of [html, markdown(digest, night)]) {
+    for (const text of [
+      "Night Shift Stability Report",
+      "6 hours",
+      "37/37",
+      "6/6",
+      "10.00 ms median",
+      "Shutdown: clean",
+      "0 missed · 0 late",
+      "2 / 3",
+      "12.000 s",
+    ])
+      expect(view).toContain(text);
+    expect(view.split("<script>")[0]).not.toMatch(
+      /stability-2GExtT|NaN|Infinity|undefined/,
+    );
+  }
+  expect(html.match(/class="assessment"/g)).toHaveLength(6);
+  expect(html.match(/class="sample"/g)).toHaveLength(31);
+  expect(html.match(/class="missing"/g)).toHaveLength(38);
+  expect(html).toContain("0/37 readings");
+  expect(html).not.toMatch(/<script[^>]*src=|<link |https?:\/\/|\bfetch\(/);
+  expect(dashboard(digest)).not.toContain("Night Shift");
+  expect(snapshot()).toEqual(before);
+});
+
+test("Night Shift rejects incomplete, altered or linked study inputs and never creates missing state", async () => {
+  expect(readNightShift(root)).toBeNull();
+  expect(readdirSync(root)).toEqual([]);
+  const { path, summary, manifest } = await reportFixture();
+  expect(readNightShift(root)).not.toBeNull();
+  for (const [file, changes] of [
+    [
+      "summary.json",
+      [
+        { ...summary, active: 0 },
+        { ...summary, clean: false },
+        { ...summary, latency: null },
+        { ...summary, times: { ...summary.times, windowMs: 0 } },
+        { ...summary, verdict: "FAIL" },
+      ],
+    ],
+    [
+      "manifest.json",
+      [
+        { ...manifest, revision: "other" },
+        { ...manifest, plan: calibration },
+        {
+          ...manifest,
+          identity: { ...manifest.identity, document: "changed" },
+        },
+      ],
+    ],
+    ["errors.jsonl", [{ error: "fixture" }]],
+    ["sample-3.png", ["altered"]],
+    ["checkpoints.jsonl", [{}]],
+    ["observations.jsonl", [{}]],
+  ] as const) {
+    const name = join(path, file);
+    const original = readFileSync(name);
+    for (const change of changes) {
+      writeFileSync(name, JSON.stringify(change));
+      expect(readNightShift(root), file).toBeNull();
+    }
+    writeFileSync(name, original);
+  }
+  rmSync(join(path, "sample-0.png"));
+  symlinkSync("sample-3.png", join(path, "sample-0.png"));
+  expect(readNightShift(root)).toBeNull();
+});
 
 test("Omega checkpoints bind measured observations and actual intervals without spending the study duration", async () => {
   const { run, files } = await fixture();

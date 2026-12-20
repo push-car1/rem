@@ -61,7 +61,7 @@ function time(value: unknown) {
   );
   return Date.parse(value);
 }
-function privateDir(path: string) {
+export function privateDir(path: string) {
   const root = directory(path);
   const stat = lstatSync(root);
   requireEvidence(stat.uid === process.getuid?.() && !(stat.mode & 0o077));

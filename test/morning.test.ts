@@ -29,6 +29,7 @@ import { roles } from "../src/trial-recovery.ts";
 import { at, syntheticTrial } from "../src/morning-fixture.ts";
 
 // Only synthetic records. No workflow runner, Git checkout, container or token.
+vi.mock("../src/night-shift.ts", () => ({ readNightShift: () => null }));
 vi.mock("../src/archivist.ts", async (original) => {
   const { archiveFixture } = await import("./trial-fixture.ts");
   return archiveFixture(await original<typeof import("../src/archivist.ts")>());
@@ -369,6 +370,7 @@ test("immutable reader verifies the ledger and JSON, generates only the report p
     expect(text).toContain(base.slice(5) + ".json");
     expect(text).toContain("2 / 4");
     expect(text).toContain("No verified trial checkpoint");
+    expect(text).toContain("Study evidence unavailable or inconsistent");
   }
   await exportMorning();
   expect(output()).toEqual(first);
