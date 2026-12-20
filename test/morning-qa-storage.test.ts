@@ -64,6 +64,14 @@ test("QA creates distinct owner-only runs under the account home regardless of H
   }
 });
 
+test("a stability run gets a separate private evidence directory", () => {
+  const study = createQaDirectory("stability");
+  expect(dirname(study)).toBe(base);
+  expect(study).toContain("/stability-");
+  ownerOnly(study);
+  expect(readdirSync(study)).toEqual([]);
+});
+
 test("QA rejects a shared or differently owned home before creating anything", () => {
   chmodSync(fake.home, 0o770);
   expect(() => createQaDirectory("run")).toThrow("owner-controlled");

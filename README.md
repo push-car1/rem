@@ -47,6 +47,24 @@ Omega runs a fixed sequence of local checks on synthetic fixtures: duration form
 
 The command prints a fresh `~/.rem-qa/run-*` directory under the OS account's home. The home must belong to the user and must not be group- or world-writable. QA directories are owner-only (`0700`), with separate `layout-*` browser scratch directories removed after measurement. QA evidence files are private (`0600`). Read `summary.md` for expected and observed results. `manifest.json` identifies the Git HEAD, fixture digest and planned steps. `results.jsonl` records UTC times, elapsed milliseconds and the Omega checkpoint for each acknowledged check; `checkpoints.jsonl` contains the actual workflow snapshots. Fixture dates are not run timestamps. Exit 0 requires all checks to pass. A missing summary means the run did not finish; do not count incomplete steps. These retained QA results are outside `.rem/` and never enter the Morning Report or inference accounting. There is no schedule, retry, resume or extended mode.
 
+### Dream Console session stability (synthetic only)
+
+Run the **short instrument calibration** from an interactive, non-root Linux terminal:
+
+```sh
+node src/morning-stability.ts --supervised-calibration
+```
+
+This separate Omega workflow uses one fresh headless Chromium/Chrome session over a private pipe. It requires `/usr/bin/unshare` with unprivileged user and network namespaces and keeps the browser sandbox enabled. No network access, external page, existing browser profile, production receipt, or inference account is needed. Unsupported hosts must not bypass isolation. Leave the terminal open; Ctrl+C cancels the session.
+
+The 20-second calibration schedules five observations at five-second intervals. At 0, 10 and 20 seconds it checks the synthetic report's retained filters, selected agent, theme, expanded evidence, metrics and layout **before** changing anything. After inactivity it measures agent transitions to the next rendered state (two animation frames after DOM input), changes the frame from 1440 × 900 to 390 × 844 and back, and checks restoration. Latency excludes protocol transport, not a hardware input-to-display measurement. The final observation starts at the window boundary and is accounted separately. Calibration is **not six-hour evidence**.
+
+The separate `--supervised-six-hours` mode requires its own operator approval before use. It has 37 fixed ten-minute boundaries, with active checks at 0, 30, 60, 120, 240 and 360 minutes. Neither mode restarts the browser, backfills missed measurements, retries or resumes. Late means more than 500 ms behind schedule for calibration or 60 s for the study; a whole interval overdue is missed. Gaps and missing samples prevent a pass. The measured session must retain its document, match expected UI states, close cleanly and reconcile every observation with its Omega checkpoint. At least 95% of measured agent interactions must take at most 500 ms, none over 2 s. Sustained memory growth (>25% and >50 MiB above the initial reading) or a median latency regression (>2× and ≥100 ms with enough samples) requires investigation, not an automatic leak diagnosis.
+
+Evidence is private in a new `~/.rem-qa/stability-*` directory. `manifest.json` records HEAD, fixture and page hashes, browser identity and setup readings. `observations.jsonl` includes UTC timestamps, schedule offsets, resource samples, UI observations, latency and PNG references. `checkpoints.jsonl` contains synchronous Omega snapshots. `summary.md`, `summary.json` and `errors.jsonl` report outcome, unavailable measurements and accounting. Only a reconciled **PASS** exits zero. An interrupted run without a summary is incomplete. Idle time, monitor overhead, gaps, active checks, resource measurements and work beyond the window are distinct; do not count observation as active testing.
+
+Memory is summed across browser-reported processes using PSS where available, otherwise RSS (which can double-count shared pages). CPU is a one-core percentage between comparable process sets. Nulls indicate unavailable measurements, not zero. The monitor stops on sampled memory above 1.5 GiB, two successive CPU intervals above 25%, resource sampling beyond 10 s or an observation beyond 60 s. Evidence writes are bounded to 100 MiB. These are measurement limits, not host-wide resource controls.
+
 ## Supervised demonstration (no inference)
 
 - **Existing evidence:** Stop the controller and run `npm run rem -- morning`. Open `.rem/morning.html` and review **Needs Your Attention** before presenting results. Keep the local Git inputs and private receipts in place. A fresh clone contains no run evidence.
