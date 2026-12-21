@@ -9,6 +9,7 @@ rem-evidence/
 .env*
 *.sqlite*
 *.log
+!/runs/night-shift.log
 *.pem
 *.key
 *.p12

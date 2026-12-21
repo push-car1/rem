@@ -1,0 +1,136 @@
+# REM | Night Shift | Dream Console stability study | sanitized execution log
+# Extracted from the saved study, not a replay. UTC timestamps; durations rounded independently to 0.001 ms.
+# One supervised start, then unattended monitoring of a synthetic browser session. No autonomous coding, target experiments or inference.
+# Observation and checkpoint numbers are public 1-based ordinals, not private IDs. Each checkpoint timestamp is its recorded creation time.
+# PSS and RSS sum browser processes in KiB; CPU is percent of one core between comparable samples. NA is unavailable, not zero.
+# OBS times are actual starts. UI shares the enclosing observation interval; command values are measured milliseconds, not UTC timestamps.
+# inspect checks retained state. next/restore switch the selected role; mobile/desktop check layout. Only next/restore enter interaction statistics.
+STUDY revision=9713b196bd9a70cf04a32e833d23e84f46e5bc15 start=2026-12-20T09:53:06.971Z finish=2026-12-20T15:53:08.069Z
+WINDOW start=2026-12-20T09:53:07.576Z end=2026-12-20T15:53:07.576Z interval_ms=600000 late_threshold_ms=60000
+OBS n=1 start=2026-12-20T09:53:07.616Z end=2026-12-20T09:53:07.870Z status=ON_TIME outcome=PASS delay_ms=40.133 elapsed_ms=253.730
+RESOURCE obs=1 sample_ms=23.013 pss_KiB=373929 rss_KiB=1179924 cpu_pct=NA heap_bytes=1154868 profile_bytes=2774501 dom_nodes=1046
+UNAVAILABLE obs=1 cpu_delta=no_prior_sample
+UI n=1 obs=1 outcome=PASS active_ms=230.216 inspect_ms=0.300
+OMEGA n=1 created=2026-12-20T09:53:07.872Z phase=after_superstep superstep=0 completed_nodes=1
+OBS n=2 start=2026-12-20T10:03:07.679Z end=2026-12-20T10:03:07.700Z status=ON_TIME outcome=PASS delay_ms=102.506 elapsed_ms=21.753
+RESOURCE obs=2 sample_ms=21.200 pss_KiB=317411 rss_KiB=854240 cpu_pct=NA heap_bytes=800816 profile_bytes=7023347 dom_nodes=1014
+UNAVAILABLE obs=2 cpu_delta=process_set_changed
+OMEGA n=2 created=2026-12-20T10:03:07.702Z phase=after_superstep superstep=1 completed_nodes=2
+OBS n=3 start=2026-12-20T10:13:07.678Z end=2026-12-20T10:13:07.701Z status=ON_TIME outcome=PASS delay_ms=101.841 elapsed_ms=23.537
+RESOURCE obs=3 sample_ms=23.011 pss_KiB=317613 rss_KiB=854556 cpu_pct=0.070 heap_bytes=800816 profile_bytes=7023347 dom_nodes=1014
+OMEGA n=3 created=2026-12-20T10:13:07.702Z phase=after_superstep superstep=2 completed_nodes=3
+OBS n=4 start=2026-12-20T10:23:07.670Z end=2026-12-20T10:23:08.015Z status=ON_TIME outcome=PASS delay_ms=93.679 elapsed_ms=345.242
+RESOURCE obs=4 sample_ms=19.843 pss_KiB=317623 rss_KiB=854588 cpu_pct=0.055 heap_bytes=800816 profile_bytes=7023347 dom_nodes=1014
+UI n=2 obs=4 outcome=PASS active_ms=325.125 inspect_ms=0.300 next_ms=4.500 restore_ms=29.900 mobile_ms=52.400 desktop_ms=21.900
+OMEGA n=4 created=2026-12-20T10:23:08.015Z phase=after_superstep superstep=3 completed_nodes=4
+OBS n=5 start=2026-12-20T10:33:07.664Z end=2026-12-20T10:33:07.686Z status=ON_TIME outcome=PASS delay_ms=87.474 elapsed_ms=22.642
+RESOURCE obs=5 sample_ms=22.291 pss_KiB=327313 rss_KiB=866868 cpu_pct=0.138 heap_bytes=832800 profile_bytes=7028333 dom_nodes=1039
+OMEGA n=5 created=2026-12-20T10:33:07.687Z phase=after_superstep superstep=4 completed_nodes=5
+OBS n=6 start=2026-12-20T10:43:07.665Z end=2026-12-20T10:43:07.687Z status=ON_TIME outcome=PASS delay_ms=89.024 elapsed_ms=21.635
+RESOURCE obs=6 sample_ms=21.374 pss_KiB=327749 rss_KiB=870816 cpu_pct=0.093 heap_bytes=832800 profile_bytes=7028333 dom_nodes=1039
+OMEGA n=6 created=2026-12-20T10:43:07.688Z phase=after_superstep superstep=5 completed_nodes=6
+OBS n=7 start=2026-12-20T10:53:07.670Z end=2026-12-20T10:53:07.994Z status=ON_TIME outcome=PASS delay_ms=93.619 elapsed_ms=324.184
+RESOURCE obs=7 sample_ms=21.895 pss_KiB=327949 rss_KiB=871052 cpu_pct=0.062 heap_bytes=832800 profile_bytes=7028333 dom_nodes=1039
+UI n=3 obs=7 outcome=PASS active_ms=301.923 inspect_ms=0.200 next_ms=12.500 restore_ms=30.200 mobile_ms=28.800 desktop_ms=30.900
+OMEGA n=7 created=2026-12-20T10:53:07.994Z phase=after_superstep superstep=6 completed_nodes=7
+OBS n=8 start=2026-12-20T11:03:07.675Z end=2026-12-20T11:03:07.697Z status=ON_TIME outcome=PASS delay_ms=98.711 elapsed_ms=22.688
+RESOURCE obs=8 sample_ms=22.462 pss_KiB=330024 rss_KiB=873140 cpu_pct=0.137 heap_bytes=843940 profile_bytes=7036573 dom_nodes=1064
+OMEGA n=8 created=2026-12-20T11:03:07.698Z phase=after_superstep superstep=7 completed_nodes=8
+OBS n=9 start=2026-12-20T11:13:07.638Z end=2026-12-20T11:13:07.659Z status=ON_TIME outcome=PASS delay_ms=61.385 elapsed_ms=21.655
+RESOURCE obs=9 sample_ms=21.403 pss_KiB=329992 rss_KiB=873108 cpu_pct=0.060 heap_bytes=843940 profile_bytes=7036573 dom_nodes=1064
+OMEGA n=9 created=2026-12-20T11:13:07.661Z phase=after_superstep superstep=8 completed_nodes=9
+OBS n=10 start=2026-12-20T11:23:07.672Z end=2026-12-20T11:23:07.693Z status=ON_TIME outcome=PASS delay_ms=95.533 elapsed_ms=21.583
+RESOURCE obs=10 sample_ms=21.345 pss_KiB=330021 rss_KiB=873200 cpu_pct=0.067 heap_bytes=843940 profile_bytes=7036573 dom_nodes=1064
+OMEGA n=10 created=2026-12-20T11:23:07.694Z phase=after_superstep superstep=9 completed_nodes=10
+OBS n=11 start=2026-12-20T11:33:07.663Z end=2026-12-20T11:33:07.687Z status=ON_TIME outcome=PASS delay_ms=86.668 elapsed_ms=23.849
+RESOURCE obs=11 sample_ms=23.592 pss_KiB=330025 rss_KiB=873204 cpu_pct=0.060 heap_bytes=843940 profile_bytes=7036573 dom_nodes=1064
+OMEGA n=11 created=2026-12-20T11:33:07.687Z phase=after_superstep superstep=10 completed_nodes=11
+OBS n=12 start=2026-12-20T11:43:07.582Z end=2026-12-20T11:43:07.603Z status=ON_TIME outcome=PASS delay_ms=5.359 elapsed_ms=21.931
+RESOURCE obs=12 sample_ms=21.745 pss_KiB=330039 rss_KiB=873220 cpu_pct=0.062 heap_bytes=843940 profile_bytes=7036573 dom_nodes=1064
+OMEGA n=12 created=2026-12-20T11:43:07.604Z phase=after_superstep superstep=11 completed_nodes=12
+OBS n=13 start=2026-12-20T11:53:07.646Z end=2026-12-20T11:53:07.990Z status=ON_TIME outcome=PASS delay_ms=69.531 elapsed_ms=344.507
+RESOURCE obs=13 sample_ms=22.734 pss_KiB=330041 rss_KiB=873220 cpu_pct=0.062 heap_bytes=843940 profile_bytes=7036573 dom_nodes=1064
+UI n=4 obs=13 outcome=PASS active_ms=321.490 inspect_ms=0.300 next_ms=7.200 restore_ms=29.800 mobile_ms=29.200 desktop_ms=30.300
+OMEGA n=13 created=2026-12-20T11:53:07.991Z phase=after_superstep superstep=12 completed_nodes=13
+OBS n=14 start=2026-12-20T12:03:07.629Z end=2026-12-20T12:03:07.652Z status=ON_TIME outcome=PASS delay_ms=53.195 elapsed_ms=22.637
+RESOURCE obs=14 sample_ms=22.324 pss_KiB=332240 rss_KiB=875160 cpu_pct=0.132 heap_bytes=855092 profile_bytes=7044813 dom_nodes=1089
+OMEGA n=14 created=2026-12-20T12:03:07.652Z phase=after_superstep superstep=13 completed_nodes=14
+OBS n=15 start=2026-12-20T12:13:07.677Z end=2026-12-20T12:13:07.696Z status=ON_TIME outcome=PASS delay_ms=100.953 elapsed_ms=18.885
+RESOURCE obs=15 sample_ms=18.715 pss_KiB=332140 rss_KiB=875060 cpu_pct=0.062 heap_bytes=855092 profile_bytes=7044813 dom_nodes=1089
+OMEGA n=15 created=2026-12-20T12:13:07.696Z phase=after_superstep superstep=14 completed_nodes=15
+OBS n=16 start=2026-12-20T12:23:07.672Z end=2026-12-20T12:23:07.689Z status=ON_TIME outcome=PASS delay_ms=95.560 elapsed_ms=16.957
+RESOURCE obs=16 sample_ms=16.744 pss_KiB=332060 rss_KiB=874980 cpu_pct=0.067 heap_bytes=855092 profile_bytes=7044813 dom_nodes=1089
+OMEGA n=16 created=2026-12-20T12:23:07.689Z phase=after_superstep superstep=15 completed_nodes=16
+OBS n=17 start=2026-12-20T12:33:07.677Z end=2026-12-20T12:33:07.700Z status=ON_TIME outcome=PASS delay_ms=100.557 elapsed_ms=23.374
+RESOURCE obs=17 sample_ms=23.153 pss_KiB=332132 rss_KiB=875052 cpu_pct=0.072 heap_bytes=855092 profile_bytes=7044813 dom_nodes=1089
+OMEGA n=17 created=2026-12-20T12:33:07.700Z phase=after_superstep superstep=16 completed_nodes=17
+OBS n=18 start=2026-12-20T12:43:07.621Z end=2026-12-20T12:43:07.644Z status=ON_TIME outcome=PASS delay_ms=45.286 elapsed_ms=22.560
+RESOURCE obs=18 sample_ms=22.376 pss_KiB=332136 rss_KiB=875056 cpu_pct=0.062 heap_bytes=855092 profile_bytes=7044813 dom_nodes=1089
+OMEGA n=18 created=2026-12-20T12:43:07.645Z phase=after_superstep superstep=17 completed_nodes=18
+OBS n=19 start=2026-12-20T12:53:07.678Z end=2026-12-20T12:53:07.696Z status=ON_TIME outcome=PASS delay_ms=101.622 elapsed_ms=18.169
+RESOURCE obs=19 sample_ms=17.995 pss_KiB=331308 rss_KiB=874228 cpu_pct=0.060 heap_bytes=855092 profile_bytes=7044813 dom_nodes=1089
+OMEGA n=19 created=2026-12-20T12:53:07.696Z phase=after_superstep superstep=18 completed_nodes=19
+OBS n=20 start=2026-12-20T13:03:07.678Z end=2026-12-20T13:03:07.699Z status=ON_TIME outcome=PASS delay_ms=102.087 elapsed_ms=21.241
+RESOURCE obs=20 sample_ms=21.042 pss_KiB=331308 rss_KiB=874228 cpu_pct=0.062 heap_bytes=855092 profile_bytes=7053053 dom_nodes=1089
+OMEGA n=20 created=2026-12-20T13:03:07.700Z phase=after_superstep superstep=19 completed_nodes=20
+OBS n=21 start=2026-12-20T13:13:07.677Z end=2026-12-20T13:13:07.699Z status=ON_TIME outcome=PASS delay_ms=100.502 elapsed_ms=22.114
+RESOURCE obs=21 sample_ms=21.868 pss_KiB=331316 rss_KiB=874236 cpu_pct=0.075 heap_bytes=855092 profile_bytes=7053053 dom_nodes=1089
+OMEGA n=21 created=2026-12-20T13:13:07.699Z phase=after_superstep superstep=20 completed_nodes=21
+OBS n=22 start=2026-12-20T13:23:07.678Z end=2026-12-20T13:23:07.700Z status=ON_TIME outcome=PASS delay_ms=101.689 elapsed_ms=22.558
+RESOURCE obs=22 sample_ms=22.371 pss_KiB=331420 rss_KiB=874340 cpu_pct=0.072 heap_bytes=855092 profile_bytes=7053053 dom_nodes=1089
+OMEGA n=22 created=2026-12-20T13:23:07.701Z phase=after_superstep superstep=21 completed_nodes=22
+OBS n=23 start=2026-12-20T13:33:07.677Z end=2026-12-20T13:33:07.699Z status=ON_TIME outcome=PASS delay_ms=100.496 elapsed_ms=22.349
+RESOURCE obs=23 sample_ms=22.128 pss_KiB=331316 rss_KiB=874236 cpu_pct=0.058 heap_bytes=855092 profile_bytes=7053053 dom_nodes=1089
+OMEGA n=23 created=2026-12-20T13:33:07.699Z phase=after_superstep superstep=22 completed_nodes=23
+OBS n=24 start=2026-12-20T13:43:07.609Z end=2026-12-20T13:43:07.632Z status=ON_TIME outcome=PASS delay_ms=32.820 elapsed_ms=23.317
+RESOURCE obs=24 sample_ms=23.141 pss_KiB=331316 rss_KiB=874236 cpu_pct=0.067 heap_bytes=855092 profile_bytes=7053053 dom_nodes=1089
+OMEGA n=24 created=2026-12-20T13:43:07.633Z phase=after_superstep superstep=23 completed_nodes=24
+OBS n=25 start=2026-12-20T13:53:07.674Z end=2026-12-20T13:53:07.996Z status=ON_TIME outcome=PASS delay_ms=97.805 elapsed_ms=322.317
+RESOURCE obs=25 sample_ms=22.540 pss_KiB=331312 rss_KiB=874232 cpu_pct=0.060 heap_bytes=855092 profile_bytes=7053053 dom_nodes=1089
+UI n=5 obs=25 outcome=PASS active_ms=299.562 inspect_ms=0.200 next_ms=7.800 restore_ms=31.200 mobile_ms=32.900 desktop_ms=25.700
+OMEGA n=25 created=2026-12-20T13:53:07.996Z phase=after_superstep superstep=24 completed_nodes=25
+OBS n=26 start=2026-12-20T14:03:07.669Z end=2026-12-20T14:03:07.686Z status=ON_TIME outcome=PASS delay_ms=93.316 elapsed_ms=16.229
+RESOURCE obs=26 sample_ms=16.060 pss_KiB=333525 rss_KiB=876408 cpu_pct=0.137 heap_bytes=821188 profile_bytes=7061293 dom_nodes=1030
+OMEGA n=26 created=2026-12-20T14:03:07.686Z phase=after_superstep superstep=25 completed_nodes=26
+OBS n=27 start=2026-12-20T14:13:07.677Z end=2026-12-20T14:13:07.696Z status=ON_TIME outcome=PASS delay_ms=101.228 elapsed_ms=18.991
+RESOURCE obs=27 sample_ms=18.810 pss_KiB=333521 rss_KiB=876404 cpu_pct=0.075 heap_bytes=821188 profile_bytes=7061293 dom_nodes=1030
+OMEGA n=27 created=2026-12-20T14:13:07.697Z phase=after_superstep superstep=26 completed_nodes=27
+OBS n=28 start=2026-12-20T14:23:07.653Z end=2026-12-20T14:23:07.672Z status=ON_TIME outcome=PASS delay_ms=76.404 elapsed_ms=19.478
+RESOURCE obs=28 sample_ms=19.286 pss_KiB=332889 rss_KiB=875772 cpu_pct=0.072 heap_bytes=821188 profile_bytes=7061293 dom_nodes=1030
+OMEGA n=28 created=2026-12-20T14:23:07.672Z phase=after_superstep superstep=27 completed_nodes=28
+OBS n=29 start=2026-12-20T14:33:07.622Z end=2026-12-20T14:33:07.644Z status=ON_TIME outcome=PASS delay_ms=45.389 elapsed_ms=22.364
+RESOURCE obs=29 sample_ms=22.188 pss_KiB=332893 rss_KiB=875776 cpu_pct=0.063 heap_bytes=821188 profile_bytes=7061293 dom_nodes=1030
+OMEGA n=29 created=2026-12-20T14:33:07.644Z phase=after_superstep superstep=28 completed_nodes=29
+OBS n=30 start=2026-12-20T14:43:07.670Z end=2026-12-20T14:43:07.690Z status=ON_TIME outcome=PASS delay_ms=93.404 elapsed_ms=20.385
+RESOURCE obs=30 sample_ms=20.200 pss_KiB=332889 rss_KiB=875772 cpu_pct=0.060 heap_bytes=821188 profile_bytes=7061293 dom_nodes=1030
+OMEGA n=30 created=2026-12-20T14:43:07.690Z phase=after_superstep superstep=29 completed_nodes=30
+OBS n=31 start=2026-12-20T14:53:07.667Z end=2026-12-20T14:53:07.684Z status=ON_TIME outcome=PASS delay_ms=91.177 elapsed_ms=16.888
+RESOURCE obs=31 sample_ms=16.713 pss_KiB=332777 rss_KiB=875660 cpu_pct=0.078 heap_bytes=821188 profile_bytes=7061293 dom_nodes=1030
+OMEGA n=31 created=2026-12-20T14:53:07.684Z phase=after_superstep superstep=30 completed_nodes=31
+OBS n=32 start=2026-12-20T15:03:07.675Z end=2026-12-20T15:03:07.693Z status=ON_TIME outcome=PASS delay_ms=99.215 elapsed_ms=17.273
+RESOURCE obs=32 sample_ms=17.088 pss_KiB=332889 rss_KiB=875772 cpu_pct=0.058 heap_bytes=821188 profile_bytes=7069533 dom_nodes=1030
+OMEGA n=32 created=2026-12-20T15:03:07.693Z phase=after_superstep superstep=31 completed_nodes=32
+OBS n=33 start=2026-12-20T15:13:07.678Z end=2026-12-20T15:13:07.701Z status=ON_TIME outcome=PASS delay_ms=101.394 elapsed_ms=23.116
+RESOURCE obs=33 sample_ms=22.935 pss_KiB=332889 rss_KiB=875772 cpu_pct=0.058 heap_bytes=821188 profile_bytes=7069533 dom_nodes=1030
+OMEGA n=33 created=2026-12-20T15:13:07.701Z phase=after_superstep superstep=32 completed_nodes=33
+OBS n=34 start=2026-12-20T15:23:07.676Z end=2026-12-20T15:23:07.699Z status=ON_TIME outcome=PASS delay_ms=100.336 elapsed_ms=22.668
+RESOURCE obs=34 sample_ms=22.475 pss_KiB=332889 rss_KiB=875772 cpu_pct=0.062 heap_bytes=821188 profile_bytes=7069533 dom_nodes=1030
+OMEGA n=34 created=2026-12-20T15:23:07.699Z phase=after_superstep superstep=33 completed_nodes=34
+OBS n=35 start=2026-12-20T15:33:07.677Z end=2026-12-20T15:33:07.695Z status=ON_TIME outcome=PASS delay_ms=100.766 elapsed_ms=17.977
+RESOURCE obs=35 sample_ms=17.796 pss_KiB=332885 rss_KiB=875768 cpu_pct=0.065 heap_bytes=821188 profile_bytes=7069533 dom_nodes=1030
+OMEGA n=35 created=2026-12-20T15:33:07.695Z phase=after_superstep superstep=34 completed_nodes=35
+OBS n=36 start=2026-12-20T15:43:07.662Z end=2026-12-20T15:43:07.681Z status=ON_TIME outcome=PASS delay_ms=85.428 elapsed_ms=19.195
+RESOURCE obs=36 sample_ms=19.013 pss_KiB=332889 rss_KiB=875772 cpu_pct=0.058 heap_bytes=821188 profile_bytes=7069533 dom_nodes=1030
+OMEGA n=36 created=2026-12-20T15:43:07.681Z phase=after_superstep superstep=35 completed_nodes=36
+OBS n=37 start=2026-12-20T15:53:07.624Z end=2026-12-20T15:53:07.967Z status=ON_TIME outcome=PASS delay_ms=47.903 elapsed_ms=343.315
+RESOURCE obs=37 sample_ms=22.343 pss_KiB=332897 rss_KiB=875780 cpu_pct=0.063 heap_bytes=821188 profile_bytes=7069533 dom_nodes=1030
+UI n=6 obs=37 outcome=PASS active_ms=320.762 inspect_ms=0.200 next_ms=4.400 restore_ms=29.900 mobile_ms=30.000 desktop_ms=30.800
+OMEGA n=37 created=2026-12-20T15:53:07.968Z phase=after_superstep superstep=36 completed_nodes=37
+OMEGA n=38 created=2026-12-20T15:53:07.980Z phase=finished superstep=36 completed_nodes=37
+INTERACTIONS count=10 median_ms=21.150 max_ms=31.200 within_500ms_pct=100 p95_ms=NA reason=fewer_than_20_readings
+# Active = functional testing including screenshot capture. Sampling = resource collection. Passive = waiting. Overhead = other monitor time.
+# The last observation starts just past the six-hour boundary. Setup and finalization are outside the monitor interval.
+IN_WINDOW active_ms=1478.317 sampling_ms=752.867 overhead_ms=544.993 passive_ms=21597223.823 gap_ms=0.000
+AFTER_WINDOW active_ms=320.762 sampling_ms=22.343 overhead_ms=38.433 passive_ms=47.770 gap_ms=0.000
+RUNTIME setup_ms=603.955 window_ms=21600000 monitor_including_tail_ms=21600429.308 finalization_ms=64.970 wall_ms=21601098
+FINAL finish=2026-12-20T15:53:08.069Z observations=37 assessments=6 checkpoints=38 missed=0 late=0 unattempted=0 renderer_set_changes=1 clean_shutdown=true verdict=PASS
